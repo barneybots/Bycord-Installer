@@ -8,14 +8,27 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"golang.org/x/sys/windows/registry"
 )
 
-// withToolsRoot troca a pasta das ferramentas por uma temporária durante o teste.
+// withToolsRoot troca a pasta das ferramentas por uma temporária durante o teste, e o PATH do
+// usuário por uma chave de teste no registro: os testes nunca mexem no PATH de verdade.
 func withToolsRoot(t *testing.T, dir string) {
-	old := toolsRoot
+	old, oldKey := toolsRoot, userEnvKey
 	toolsRoot = func() string { return dir }
-	t.Cleanup(func() { toolsRoot = old })
+	userEnvKey = testEnvKey
+	t.Cleanup(func() {
+		toolsRoot, userEnvKey = old, oldKey
+		registry.DeleteKey(registry.CURRENT_USER, testEnvKey)
+		registry.DeleteKey(registry.CURRENT_USER, testEnvParent)
+	})
 }
+
+const (
+	testEnvParent = `Software\BycordInstallerTest`
+	testEnvKey    = testEnvParent + `\Environment`
+)
 
 func writeZip(t *testing.T, path string, files map[string]string) {
 	f, err := os.Create(path)
@@ -126,5 +139,41 @@ func TestFerramentasDeVerdade(t *testing.T) {
 	}
 	if !isBycordPatcher(repoPatcher(folder)) {
 		t.Fatal("a build não gerou o patcher")
+	}
+}
+
+func TestUserPath(t *testing.T) {
+	root := t.TempDir()
+	withToolsRoot(t, root)
+	if userEnvKey == "Environment" {
+		t.Fatal("o teste ia mexer no PATH de verdade")
+	}
+
+	// PATH que a pessoa já tinha, com uma entrada antiga das ferramentas que deve sumir.
+	k, _, err := registry.CreateKey(registry.CURRENT_USER, testEnvKey, registry.SET_VALUE)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := filepath.Join(root, "node-velho")
+	k.SetExpandStringValue("Path", `%USERPROFILE%\bin;`+old+`;C:\Outra`)
+	k.Close()
+
+	os.MkdirAll(filepath.Join(root, "git", "cmd"), 0o755)
+	os.MkdirAll(filepath.Join(root, "pnpm"), 0o755)
+
+	changed, err := addToolsToUserPath()
+	if err != nil || !changed {
+		t.Fatalf("primeira vez: changed=%v err=%v", changed, err)
+	}
+	if changed, _ := addToolsToUserPath(); changed {
+		t.Fatal("rodar de novo não deveria mudar nada")
+	}
+
+	k, _ = registry.OpenKey(registry.CURRENT_USER, testEnvKey, registry.QUERY_VALUE)
+	got, typ, _ := k.GetStringValue("Path")
+	k.Close()
+	want := strings.Join([]string{filepath.Join(root, "git", "cmd"), filepath.Join(root, "pnpm"), `%USERPROFILE%\bin`, `C:\Outra`}, ";")
+	if got != want || typ != registry.EXPAND_SZ {
+		t.Fatalf("PATH do usuário = %q (tipo %d), esperado %q", got, typ, want)
 	}
 }

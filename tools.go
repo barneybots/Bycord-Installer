@@ -22,8 +22,10 @@ import (
 
 // Ferramentas portáteis do modo Completo. Quando falta Git, Node ou pnpm, o instalador baixa versões
 // portáteis das fontes oficiais para %APPDATA%\Bycord\tools e confere o sha256 de cada arquivo.
-// Nada é instalado no Windows: só os comandos que o instalador e o atualizador do Bycord rodam
-// enxergam essa pasta (o Bycord procura nela em src/main/updater/bycordTools.ts).
+// Nada é instalado no Windows: as pastas só entram no PATH do usuário (userpath_windows.go), para
+// "pnpm add" e afins funcionarem direto no terminal. O instalador põe elas na frente do PATH dos
+// comandos que roda, e o atualizador do Bycord procura nelas (src/main/updater/bycordTools.ts),
+// então funciona mesmo com um terminal ou Discord que foi aberto antes.
 
 // toolsRoot é uma variável para os testes poderem usar uma pasta temporária.
 var toolsRoot = func() string { return filepath.Join(bycordDataDir(), "tools") }
@@ -253,6 +255,9 @@ func installMissingTools(ctx context.Context, emit func(ToolsProgress)) error {
 		}
 	}
 	usePortableTools()
+	// Se não der para mexer no PATH do usuário, não é motivo para falhar: o instalador e o
+	// atualizador do Bycord acham as ferramentas sozinhos. Só o terminal fica sem elas.
+	_, _ = addToolsToUserPath()
 	return nil
 }
 

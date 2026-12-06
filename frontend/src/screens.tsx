@@ -317,7 +317,7 @@ function Tools({ reqs, onRecheck }: { reqs: Requirement[] | null; onRecheck: () 
 
     const pct = progress?.phase === "baixando" && progress.size > 0 ? progress.done / progress.size : progress?.phase === "procurando" ? 0 : 1;
 
-    const hint = "Baixa versões portáteis oficiais (conferidas por sha256) para %APPDATA%\\Bycord\\tools. Nada é instalado no Windows.";
+    const hint = "Baixa versões portáteis oficiais (conferidas por sha256) para %APPDATA%\\Bycord\\tools e põe no PATH do seu usuário, para pnpm, node e git funcionarem em qualquer terminal novo. Não precisa de administrador.";
 
     return (
         <div className="tools">
