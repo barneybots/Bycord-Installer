@@ -13,7 +13,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
-const AppVersion = "0.4.1"
+const AppVersion = "0.5.0"
 
 // App é o que a interface enxerga do Go.
 type App struct {
@@ -27,6 +27,7 @@ func NewApp() *App {
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
+	usePortableTools()
 }
 
 // InstallOptions é o que a pessoa escolheu nas telas.

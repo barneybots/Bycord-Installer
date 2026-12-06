@@ -70,6 +70,8 @@ export namespace main {
 	    version: string;
 	    link: string;
 	    note: string;
+	    portable: boolean;
+	    sizeMB: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new Requirement(source);
@@ -82,6 +84,8 @@ export namespace main {
 	        this.version = source["version"];
 	        this.link = source["link"];
 	        this.note = source["note"];
+	        this.portable = source["portable"];
+	        this.sizeMB = source["sizeMB"];
 	    }
 	}
 	export class UserPlugin {

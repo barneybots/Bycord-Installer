@@ -26,6 +26,21 @@ export interface Requirement {
     link: string;
     /** Por que não serve, quando achou mas é antigo. */
     note: string;
+    /** É a versão portátil baixada pelo instalador (%APPDATA%\Bycord\tools). */
+    portable: boolean;
+    /** Tamanho aproximado do download portátil. */
+    sizeMB: number;
+}
+
+export interface ToolsProgress {
+    tool: string;
+    index: number;
+    total: number;
+    phase: "procurando" | "baixando" | "conferindo" | "extraindo" | "";
+    done: number;
+    size: number;
+    finished: boolean;
+    error: string;
 }
 
 export interface FolderCheck {
@@ -64,6 +79,7 @@ type GoApp = {
     Version(): Promise<string>;
     ListDiscords(): Promise<DiscordInstall[]>;
     CheckRequirements(): Promise<Requirement[]>;
+    InstallTools(): Promise<void>;
     DefaultRepoFolder(): Promise<string>;
     ChooseFolder(): Promise<string>;
     CheckFolder(folder: string): Promise<FolderCheck>;
@@ -155,14 +171,55 @@ function fakeOp(kind: OpKind, opts: InstallOptions, onProgress: (p: Progress) =>
 
 const NAME_RE = /^[A-Za-z][A-Za-z0-9]{1,39}$/;
 
+// Na prévia, ?semtudo simula um PC sem Git, Node e pnpm; ?sempnpm só sem o pnpm.
+let sampleToolsInstalled = false;
+const sampleMissing = (name: string) => !sampleToolsInstalled
+    && (location.search.includes("semtudo") || (name === "pnpm" && location.search.includes("sempnpm")));
+
+function sampleRequirements(): Requirement[] {
+    return [
+        { name: "Git", version: "2.56.1", link: "https://git-scm.com/download/win", note: "", sizeMB: 53 },
+        { name: "Node.js", version: "26.14.0", link: "https://nodejs.org/", note: "", sizeMB: 35 },
+        { name: "pnpm", version: "12.15.0", link: "https://pnpm.io/installation", note: "", sizeMB: 24 },
+    ].map(r => ({ ...r, found: !sampleMissing(r.name), portable: sampleToolsInstalled }));
+}
+
+// Simula o download das ferramentas no navegador.
+function fakeTools(onProgress: (p: ToolsProgress) => void) {
+    const missing = sampleRequirements().filter(r => !r.found);
+    let i = 0, mb = 0;
+    const timer = setInterval(() => {
+        const r = missing[i];
+        if (!r) {
+            clearInterval(timer);
+            if (location.search.includes("erro")) {
+                onProgress({ tool: "", index: 0, total: 0, phase: "", done: 0, size: 0, finished: false, error: "Node.js: o download falhou: resposta 503 (simulado na prévia)" });
+                return;
+            }
+            sampleToolsInstalled = true;
+            onProgress({ tool: "", index: 0, total: 0, phase: "", done: 0, size: 0, finished: true, error: "" });
+            return;
+        }
+        mb += 4;
+        const size = r.sizeMB * 1024 * 1024;
+        const phase = mb >= r.sizeMB + 8 ? "extraindo" : mb >= r.sizeMB + 4 ? "conferindo" : "baixando";
+        onProgress({ tool: r.name, index: i + 1, total: missing.length, phase, done: Math.min(mb, r.sizeMB) * 1024 * 1024, size, finished: false, error: "" });
+        if (mb >= r.sizeMB + 12) { i++; mb = 0; }
+    }, 120);
+    return () => clearInterval(timer);
+}
+
 export const api = {
-    version: () => go ? go.Version() : Promise.resolve("0.4.1"),
+    version: () => go ? go.Version() : Promise.resolve("0.5.0"),
     listDiscords: () => go ? go.ListDiscords() : Promise.resolve(sample),
-    checkRequirements: () => go ? go.CheckRequirements() : Promise.resolve<Requirement[]>([
-        { name: "Git", found: true, version: "2.56.0", link: "https://git-scm.com/download/win", note: "" },
-        { name: "Node.js", found: true, version: "26.13.0", link: "https://nodejs.org/", note: "" },
-        { name: "pnpm", found: !location.search.includes("sempnpm"), version: "12.15.0", link: "https://pnpm.io/installation", note: "" },
-    ]),
+    checkRequirements: () => go ? go.CheckRequirements() : Promise.resolve(sampleRequirements()),
+    /** Baixa as ferramentas portáteis que faltam. Devolve uma função para parar de ouvir. */
+    installTools(onProgress: (p: ToolsProgress) => void) {
+        if (!go) return fakeTools(onProgress);
+        w.runtime.EventsOn("tools:progress", onProgress);
+        void go.InstallTools();
+        return () => w.runtime.EventsOff("tools:progress");
+    },
     defaultRepoFolder: () => go ? go.DefaultRepoFolder() : Promise.resolve(SAMPLE_REPO),
     chooseFolder: () => go ? go.ChooseFolder() : Promise.resolve(""),
     checkFolder: (folder: string) => go ? go.CheckFolder(folder) : Promise.resolve<FolderCheck>(

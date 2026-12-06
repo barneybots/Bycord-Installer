@@ -1,11 +1,11 @@
 import {
-    ArrowLeft, CircleAlert, CircleCheck, CodeXml, ExternalLink, FileCode, FolderCode, FolderOpen, Hammer, Info, Lock, Plus, Power,
+    ArrowLeft, CircleAlert, CircleCheck, CodeXml, Download, ExternalLink, FileCode, FolderCode, FolderOpen, Hammer, Info, Lock, Plus, Power,
     Puzzle, RefreshCw, Repeat, ShieldCheck, Sparkles, Terminal, Trash, Undo2, Wrench, Zap,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 
-import { api, DiscordInstall, FolderCheck, InstallOptions, Mode, NAME_RE, OpKind, Progress, Requirement, UserPlugin } from "./api";
+import { api, DiscordInstall, FolderCheck, InstallOptions, Mode, NAME_RE, OpKind, Progress, Requirement, ToolsProgress, UserPlugin } from "./api";
 import byto from "./assets/images/byto-acenando.webp";
 import bytoTrofeu from "./assets/images/byto-trofeu.webp";
 import { Badge, Button, Checkbox, Confetti, ProgressRing, softSpring, spring, StepList } from "./ui";
@@ -206,7 +206,7 @@ export function ChooseMode({ mode, onMode, folder, folderCheck, onChooseFolder, 
         {
             id: "completo" as Mode, icon: <CodeXml size={20} />, title: "Completo", tag: "Para quem programa",
             text: "Baixa o código e compila no seu PC.",
-            points: ["Crie seus próprios plugins", "Atualiza com git pull", "~500 MB, precisa de Git, Node 22+ e pnpm"],
+            points: ["Crie seus próprios plugins", "Atualiza com git pull", "~500 MB; baixa Git, Node e pnpm se faltar"],
         },
     ];
 
@@ -264,22 +264,7 @@ export function ChooseMode({ mode, onMode, folder, folderCheck, onChooseFolder, 
                                             : <><CircleCheck size={13} /> O código vai ser baixado nessa pasta.</>}
                                 </p>
                             )}
-                            <div className="tools">
-                                {!reqs && <span className="muted">Conferindo ferramentas…</span>}
-                                {reqs?.map(r => (
-                                    <span key={r.name} className={`tool ${r.found ? "ok" : "missing"}`}>
-                                        <span className="tool-dot" />
-                                        {r.name}
-                                        {r.found
-                                            ? <em>{r.version}</em>
-                                            : <>
-                                                {r.note && <em>{r.version} · {r.note}</em>}
-                                                <button className="link" onClick={() => api.openURL(r.link)}>{r.note ? "atualizar" : "baixar"}</button>
-                                            </>}
-                                    </span>
-                                ))}
-                                <button className="link" onClick={onRecheck}>conferir de novo</button>
-                            </div>
+                            <Tools reqs={reqs} onRecheck={onRecheck} />
                         </div>
                     </motion.div>
                 )}
@@ -290,6 +275,91 @@ export function ChooseMode({ mode, onMode, folder, folderCheck, onChooseFolder, 
                 <Button arrow onClick={onNext} disabled={blocked}>Instalar</Button>
             </Actions>
         </motion.section>
+    );
+}
+
+/* ---------------- Ferramentas do modo Completo ---------------- */
+
+const TOOL_PHASE: Record<string, string> = {
+    procurando: "Procurando a versão mais nova do",
+    baixando: "Baixando o",
+    conferindo: "Conferindo o",
+    extraindo: "Extraindo o",
+};
+
+const mb = (bytes: number) => (bytes / 1024 / 1024).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0);
+
+function Tools({ reqs, onRecheck }: { reqs: Requirement[] | null; onRecheck: () => void; }) {
+    const [progress, setProgress] = useState<ToolsProgress | null>(null);
+    const [error, setError] = useState("");
+    const stop = useRef<(() => void) | null>(null);
+    useEffect(() => () => stop.current?.(), []);
+
+    const missing = reqs?.filter(r => !r.found) ?? [];
+    const total = missing.reduce((n, r) => n + r.sizeMB, 0);
+    const running = progress !== null;
+
+    const download = () => {
+        setError("");
+        setProgress({ tool: "", index: 0, total: missing.length, phase: "procurando", done: 0, size: 0, finished: false, error: "" });
+        stop.current = api.installTools(p => {
+            if (p.error || p.finished) {
+                stop.current?.();
+                stop.current = null;
+                setProgress(null);
+                if (p.error) setError(p.error);
+                else onRecheck();
+                return;
+            }
+            setProgress(p);
+        });
+    };
+
+    const pct = progress?.phase === "baixando" && progress.size > 0 ? progress.done / progress.size : progress?.phase === "procurando" ? 0 : 1;
+
+    const hint = "Baixa versões portáteis oficiais (conferidas por sha256) para %APPDATA%\\Bycord\\tools. Nada é instalado no Windows.";
+
+    return (
+        <div className="tools">
+            {!reqs && <span className="muted">Conferindo ferramentas…</span>}
+            {reqs?.map(r => (
+                <span key={r.name} className={`tool ${r.found ? "ok" : "missing"}`}>
+                    <span className="tool-dot" />
+                    {r.name}
+                    {r.found
+                        ? <em>{r.version}{r.portable && " · portátil"}</em>
+                        : <em>{r.note ? `${r.version} · ${r.note}` : "falta"}</em>}
+                </span>
+            ))}
+            {!running && missing.length === 0 && reqs && <button className="link" onClick={onRecheck}>conferir de novo</button>}
+
+            <AnimatePresence initial={false} mode="wait">
+                {running ? (
+                    <motion.div key="baixando" className="tools-progress" initial={{ opacity: 0, x: 6 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}>
+                        <div className="tools-progress-text">
+                            <span>
+                                {progress.tool ? `${TOOL_PHASE[progress.phase] ?? "Preparando o"} ${progress.tool}` : "Preparando…"}
+                            </span>
+                            <em>
+                                {progress.phase === "baixando" && progress.size > 0
+                                    ? `${mb(progress.done)} / ${mb(progress.size)} MB`
+                                    : progress.total > 1 && progress.index > 0 ? `${progress.index} de ${progress.total}` : ""}
+                            </em>
+                        </div>
+                        <div className={`tools-bar ${progress.phase === "conferindo" || progress.phase === "extraindo" ? "busy" : ""}`}>
+                            <motion.span animate={{ width: `${Math.round(pct * 100)}%` }} transition={{ ease: "linear", duration: 0.15 }} />
+                        </div>
+                    </motion.div>
+                ) : missing.length > 0 ? (
+                    <motion.div key="botao" className="tools-get" initial={{ opacity: 0, x: 6 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}>
+                        {error && <span className="tools-error" title={capitalize(error)}><CircleAlert size={13} /> {capitalize(error)}</span>}
+                        <Button className="btn-sm" icon={<Download size={15} />} onClick={download} title={hint}>
+                            {error ? "Tentar de novo" : `Baixar o que falta (~${total} MB)`}
+                        </Button>
+                    </motion.div>
+                ) : null}
+            </AnimatePresence>
+        </div>
     );
 }
 

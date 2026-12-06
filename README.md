@@ -16,7 +16,7 @@ Instalador do [Bycord](https://github.com/barneybots/Bycord), um client mod grat
 ## Modos
 
 - **Rápido:** baixa só o Bycord pronto (~1 MB) dos releases do GitHub. Não precisa de mais nada.
-- **Completo:** clona o repositório (`git clone --filter=blob:none`), roda `pnpm install` e `pnpm build` no seu PC e aponta o Discord para `<pasta>\dist\patcher.js`. Precisa de Git, Node 22+ e pnpm. Se a pasta já tiver o código do Bycord, ele é atualizado e reaproveitado; uma pasta com outros arquivos é recusada.
+- **Completo:** clona o repositório (`git clone --filter=blob:none`), roda `pnpm install` e `pnpm build` no seu PC e aponta o Discord para `<pasta>\dist\patcher.js`. Precisa de Git, Node 22+ e pnpm: se faltar algum, o botão **Baixar o que falta** baixa versões portáteis oficiais (MinGit do Git for Windows, Node LTS do nodejs.org e o pnpm da versão que o Bycord pede), confere o sha256 de cada zip e guarda em `%APPDATA%\Bycord\tools`, sem instalar nada no Windows. O instalador e o atualizador de dentro do Discord usam essa pasta; o terminal não enxerga ela. Se a pasta já tiver o código do Bycord, ele é atualizado e reaproveitado; uma pasta com outros arquivos é recusada.
   - **Atualizar** faz `git pull`, `pnpm install` e `pnpm build`. O atualizador de dentro do Discord também funciona (ele faz `git pull` e compila).
   - **Meus plugins** cria plugins em `src/userplugins/<nome>/index.ts` a partir de um modelo (opção, comando `/nome` e aviso ao ligar). O git ignora essa pasta, então atualizar nunca apaga seus plugins. Depois de editar, **Compilar** e Ctrl+R no Discord; o plugin aparece na Central de Plugins com o selo "Seu", desligado.
   - **Abrir o código** abre no VS Code (ou Cursor), se estiver instalado; senão, abre a pasta.
@@ -30,9 +30,10 @@ wails dev     # abre o instalador com recarga automática
 wails build   # gera build/bin/Bycord-Installer.exe
 go test ./... # testes (a detecção só lê arquivos)
 BYCORD_E2E=1 go test -run TestCompletoDeVerdade ./...  # clona e compila de verdade numa pasta temporária (sem mexer no Discord)
+BYCORD_E2E=1 go test -run TestFerramentasDeVerdade ./...  # baixa Git, Node e pnpm portáteis numa pasta temporária, com o PATH limpo, e compila só com eles
 ```
 
-Para ver só as telas no navegador, sem o Go: `cd frontend && npm run dev`. Nesse caso o instalador usa dados de exemplo; `?tela=plugins`, `?tela=gerenciar`, `?completo`, `?op=build`, `?erro`, `?rapido`, `?pastaruim` e `?sempnpm` abrem estados específicos.
+Para ver só as telas no navegador, sem o Go: `cd frontend && npm run dev`. Nesse caso o instalador usa dados de exemplo; `?tela=plugins`, `?tela=gerenciar`, `?completo`, `?op=build`, `?erro`, `?rapido`, `?pastaruim`, `?sempnpm` e `?semtudo` abrem estados específicos.
 
 ## Créditos
 

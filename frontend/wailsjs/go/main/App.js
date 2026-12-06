@@ -34,6 +34,10 @@ export function Install(arg1) {
   return window['go']['main']['App']['Install'](arg1);
 }
 
+export function InstallTools() {
+  return window['go']['main']['App']['InstallTools']();
+}
+
 export function IsRunning(arg1) {
   return window['go']['main']['App']['IsRunning'](arg1);
 }

@@ -73,9 +73,10 @@ var ansiRe = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`)
 
 // runTool roda um comando na pasta dir e manda cada linha da saída para o log.
 func runTool(ctx context.Context, dir string, log func(string), name string, args ...string) error {
+	usePortableTools()
 	path, err := exec.LookPath(name)
 	if err != nil {
-		return fmt.Errorf("não achei o %s no PATH; instale e abra o instalador de novo", name)
+		return fmt.Errorf("não achei o %s; volte para a escolha do modo e use \"Baixar o que falta\"", name)
 	}
 	cmd := exec.CommandContext(ctx, path, args...)
 	cmd.Dir = dir

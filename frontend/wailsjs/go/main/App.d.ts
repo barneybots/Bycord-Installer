@@ -18,6 +18,8 @@ export function HasEditor():Promise<boolean>;
 
 export function Install(arg1:main.InstallOptions):Promise<void>;
 
+export function InstallTools():Promise<void>;
+
 export function IsRunning(arg1:string):Promise<boolean>;
 
 export function ListDiscords():Promise<Array<main.DiscordInstall>>;
