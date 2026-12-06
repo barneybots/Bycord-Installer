@@ -54,6 +54,11 @@ export interface UserPlugin {
     path: string;
 }
 
+export interface UserPackage {
+    name: string;
+    version: string;
+}
+
 export type Mode = "rapido" | "completo";
 
 export interface InstallOptions {
@@ -61,6 +66,8 @@ export interface InstallOptions {
     mode: Mode;
     folder: string;
     replaceOther: boolean;
+    /** Só na operação "packages": o que a pessoa digitou (ex.: "jszip@3.10.1 sucrase"). */
+    packages?: string;
 }
 
 export interface Progress {
@@ -73,7 +80,7 @@ export interface Progress {
     steps: string[];
 }
 
-export type OpKind = "install" | "repair" | "update" | "uninstall" | "build";
+export type OpKind = "install" | "repair" | "update" | "uninstall" | "build" | "packages";
 
 type GoApp = {
     Version(): Promise<string>;
@@ -91,6 +98,9 @@ type GoApp = {
     Uninstall(branch: string): Promise<void>;
     Build(branch: string): Promise<void>;
     UserPlugins(branch: string): Promise<UserPlugin[]>;
+    UserPackages(branch: string): Promise<UserPackage[]>;
+    CheckPackages(branch: string, text: string): Promise<string>;
+    AddPackages(branch: string, text: string): Promise<void>;
     CreateUserPlugin(branch: string, name: string, description: string, author: string): Promise<string>;
     HasEditor(): Promise<boolean>;
     OpenInEditor(branch: string, file: string): Promise<string>;
@@ -134,9 +144,12 @@ function sampleSteps(kind: OpKind, opts: InstallOptions): string[] {
         case "repair": return ["Fechando o Discord", "Aplicando o patch", "Conferindo"];
         case "update": return completo ? [...SOURCE_STEPS, "Concluindo"] : ["Baixando o Bycord", "Concluindo"];
         case "build": return ["Compilando", "Concluindo"];
+        case "packages": return ["Instalando pacotes", "Compilando", "Concluindo"];
         case "uninstall": return ["Fechando o Discord", "Removendo o patch", "Conferindo"];
     }
 }
+
+const samplePackages: UserPackage[] = location.search.includes("sempacotes") ? [] : [{ name: "jszip", version: "3.10.1" }];
 
 let samplePlugins: UserPlugin[] = [
     { name: "OlaMundo", folder: "olaMundo", path: SAMPLE_REPO + "\\src\\userplugins\\olaMundo" },
@@ -170,6 +183,8 @@ function fakeOp(kind: OpKind, opts: InstallOptions, onProgress: (p: Progress) =>
 }
 
 const NAME_RE = /^[A-Za-z][A-Za-z0-9]{1,39}$/;
+// Igual ao packageSpecRe do Go e ao PACKAGE_RE do scripts/userDeps.mjs do Bycord.
+const PACKAGE_RE = /^(@[A-Za-z0-9][\w.-]*\/)?[A-Za-z0-9][\w.-]*(@[\w.^~*+-]+)?$/;
 
 // Na prévia, ?semtudo simula um PC sem Git, Node e pnpm; ?sempnpm só sem o pnpm.
 let sampleToolsInstalled = false;
@@ -243,6 +258,15 @@ export const api = {
         samplePlugins = [...samplePlugins, { name, folder, path: `${SAMPLE_REPO}\\src\\userplugins\\${folder}` }];
         return Promise.resolve(`${SAMPLE_REPO}\\src\\userplugins\\${folder}\\index.ts`);
     },
+    userPackages: (branch: string) => go ? go.UserPackages(branch) : Promise.resolve([...samplePackages]),
+    /** Confere o que foi digitado; devolve a mensagem de erro ou "". */
+    checkPackages(branch: string, text: string): Promise<string> {
+        if (go) return go.CheckPackages(branch, text);
+        const words = text.split(/\s+/).filter(w => w && !["pnpm", "npm", "yarn", "add", "i", "install"].includes(w) && !w.startsWith("-"));
+        if (!words.length) return Promise.resolve("digite o nome de pelo menos um pacote (ex.: jszip@3.10.1)");
+        const bad = words.find(w => !PACKAGE_RE.test(w));
+        return Promise.resolve(bad ? `"${bad}" não parece o nome de um pacote (ex.: jszip ou jszip@3.10.1)` : "");
+    },
     hasEditor: () => go ? go.HasEditor() : Promise.resolve(true),
     openInEditor: (branch: string, file = "") => go ? go.OpenInEditor(branch, file) : Promise.resolve(""),
     openFolder: (branch: string, which = "") => go ? go.OpenFolder(branch, which) : Promise.resolve(""),
@@ -256,6 +280,7 @@ export const api = {
         else if (kind === "repair") void go.Repair(opts.branch);
         else if (kind === "update") void go.Update(opts.branch);
         else if (kind === "build") void go.Build(opts.branch);
+        else if (kind === "packages") void go.AddPackages(opts.branch, opts.packages ?? "");
         else void go.Uninstall(opts.branch);
         return () => w.runtime.EventsOff("op:progress");
     },

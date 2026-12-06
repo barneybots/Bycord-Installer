@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 )
@@ -159,6 +161,13 @@ func (a *App) sourceSteps(folder string) []step {
 			}
 			if state == "bycord" {
 				log("A pasta já tem o código do Bycord: buscando as novidades.")
+				// Um "pnpm add -w" na raiz muda arquivos do Bycord e trava o git pull: o script
+				// passa esses pacotes para src/userplugins e devolve os arquivos ao original.
+				if hasUserDepsScript(folder) {
+					if err := runTool(ctx, folder, log, "node", userDepsScript, "prepare"); err != nil {
+						return err
+					}
+				}
 				return runTool(ctx, folder, log, "git", "pull", "--ff-only")
 			}
 			if err := os.MkdirAll(filepath.Dir(folder), 0o755); err != nil {
@@ -175,8 +184,74 @@ func (a *App) sourceSteps(folder string) []step {
 func installDepsStep(ctx context.Context, folder string) step {
 	return step{"Instalando dependências", func(log func(string)) error {
 		log("Pode levar alguns minutos na primeira vez.")
-		return runTool(ctx, folder, log, "pnpm", "install", "--frozen-lockfile")
+		if err := runTool(ctx, folder, log, "pnpm", "install", "--frozen-lockfile"); err != nil {
+			return err
+		}
+		if hasUserDepsScript(folder) {
+			return runTool(ctx, folder, log, "node", userDepsScript, "install")
+		}
+		return nil
 	}}
+}
+
+/* ---------------- Pacotes npm dos plugins pessoais ---------------- */
+
+// O Bycord guarda os pacotes dos plugins pessoais em src/userplugins/package.json, que o git ignora,
+// e cuida deles com scripts/userDeps.mjs (prepare, install, add, list). Clones antigos não têm o script.
+const userDepsScript = "scripts/userDeps.mjs"
+
+func hasUserDepsScript(repo string) bool {
+	return exists(filepath.Join(repo, filepath.FromSlash(userDepsScript)))
+}
+
+// UserPackage é um pacote npm de src/userplugins/package.json.
+type UserPackage struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
+}
+
+func listUserPackages(repo string) ([]UserPackage, error) {
+	b, err := os.ReadFile(filepath.Join(userPluginsDir(repo), "package.json"))
+	if errors.Is(err, os.ErrNotExist) {
+		return []UserPackage{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var pkg struct {
+		Dependencies map[string]string `json:"dependencies"`
+	}
+	if err := json.Unmarshal(b, &pkg); err != nil {
+		return nil, fmt.Errorf("o src/userplugins/package.json está com erro: %w", err)
+	}
+	out := []UserPackage{}
+	for name, version := range pkg.Dependencies {
+		out = append(out, UserPackage{name, version})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out, nil
+}
+
+// Igual ao PACKAGE_RE do scripts/userDeps.mjs: nome (com ou sem @escopo/) e versão opcional.
+var packageSpecRe = regexp.MustCompile(`^(@[A-Za-z0-9][\w.-]*/)?[A-Za-z0-9][\w.-]*(@[\w.^~*+-]+)?$`)
+
+// parsePackageSpecs separa o que a pessoa digitou ("jszip@3.10.1 sucrase") e confere cada nome.
+// Aceita colar o comando inteiro: "pnpm add -w jszip@3.10.1" vira só "jszip@3.10.1".
+func parsePackageSpecs(text string) ([]string, error) {
+	var specs []string
+	for _, f := range strings.Fields(text) {
+		if f == "pnpm" || f == "npm" || f == "yarn" || f == "add" || f == "i" || f == "install" || strings.HasPrefix(f, "-") {
+			continue
+		}
+		if !packageSpecRe.MatchString(f) {
+			return nil, fmt.Errorf("%q não parece o nome de um pacote (ex.: jszip ou jszip@3.10.1)", f)
+		}
+		specs = append(specs, f)
+	}
+	if len(specs) == 0 {
+		return nil, errors.New("digite o nome de pelo menos um pacote (ex.: jszip@3.10.1)")
+	}
+	return specs, nil
 }
 
 func buildStep(ctx context.Context, folder string) step {

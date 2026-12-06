@@ -88,6 +88,20 @@ export namespace main {
 	        this.sizeMB = source["sizeMB"];
 	    }
 	}
+	export class UserPackage {
+	    name: string;
+	    version: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new UserPackage(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.version = source["version"];
+	    }
+	}
 	export class UserPlugin {
 	    name: string;
 	    folder: string;

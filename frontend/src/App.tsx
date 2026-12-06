@@ -41,7 +41,8 @@ export default function App() {
     if (confirm) lastConfirm.current = confirm;
 
     const selected = discords?.find(d => d.branch === branch);
-    const options: InstallOptions = { branch, mode, folder, replaceOther };
+    const [packages, setPackages] = useState("");
+    const options: InstallOptions = { branch, mode, folder, replaceOther, packages };
 
     const position = (s: Screen) => s === "gerenciar" ? 1.5 : s === "plugins" ? 1.6 : ORDER.indexOf(s);
     const setScreen = (next: Screen) => {
@@ -80,7 +81,7 @@ export default function App() {
     // Antes de mexer no Discord, avisa se ele está aberto (vai ser fechado).
     const startOp = async (kind: OpKind) => {
         const go = () => { setConfirm(null); setOp(kind); setScreen("operacao"); };
-        const touchesDiscord = kind !== "update" && kind !== "build";
+        const touchesDiscord = kind !== "update" && kind !== "build" && kind !== "packages";
         if (touchesDiscord && selected && await api.isRunning(branch)) {
             setConfirm({
                 tone: "warn",
@@ -151,7 +152,7 @@ export default function App() {
                                     options={options}
                                     target={selected}
                                     onDone={() => { refresh(); setScreen("pronto"); }}
-                                    onBack={() => { refresh(); setScreen(op === "install" ? "modo" : op === "build" ? "plugins" : "gerenciar"); }}
+                                    onBack={() => { refresh(); setScreen(op === "install" ? "modo" : op === "build" || op === "packages" ? "plugins" : "gerenciar"); }}
                                 />
                             )}
 
@@ -176,7 +177,12 @@ export default function App() {
                             )}
 
                             {screen === "plugins" && selected && (
-                                <MyPlugins target={selected} onBack={() => setScreen("gerenciar")} onBuild={() => startOp("build")} />
+                                <MyPlugins
+                                    target={selected}
+                                    onBack={() => setScreen("gerenciar")}
+                                    onBuild={() => startOp("build")}
+                                    onAddPackages={text => { setPackages(text); void startOp("packages"); }}
+                                />
                             )}
                         </motion.div>
                     </AnimatePresence>

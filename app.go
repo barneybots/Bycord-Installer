@@ -287,6 +287,59 @@ func (a *App) Build(branch string) {
 	}}})
 }
 
+// UserPackages lista os pacotes npm dos plugins da pessoa (src/userplugins/package.json).
+func (a *App) UserPackages(branch string) ([]UserPackage, error) {
+	repo, err := repoOf(branch)
+	if err != nil {
+		return nil, err
+	}
+	return listUserPackages(repo)
+}
+
+// CheckPackages confere o que a pessoa digitou antes de começar, para o erro aparecer no campo.
+func (a *App) CheckPackages(branch, text string) string {
+	repo, err := repoOf(branch)
+	if err == nil && !hasUserDepsScript(repo) {
+		err = errors.New("essa cópia do Bycord ainda não sabe guardar pacotes dos plugins; use Atualizar em Gerenciar e tente de novo")
+	}
+	if err == nil {
+		_, err = parsePackageSpecs(text)
+	}
+	if err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
+// AddPackages instala pacotes npm para os plugins da pessoa, em src/userplugins (fora dos arquivos
+// do Bycord, então atualizar nunca trava), e compila de novo.
+func (a *App) AddPackages(branch, text string) {
+	repo, err := repoOf(branch)
+	var specs []string
+	if err == nil {
+		specs, err = parsePackageSpecs(text)
+	}
+	if err == nil && !hasUserDepsScript(repo) {
+		err = errors.New("essa cópia do Bycord ainda não sabe guardar pacotes dos plugins; use Atualizar e tente de novo")
+	}
+	if err != nil {
+		a.run([]step{{"Preparando", func(func(string)) error { return err }}})
+		return
+	}
+	ctx := a.context()
+	a.run([]step{
+		{"Instalando pacotes", func(log func(string)) error {
+			return runTool(ctx, repo, log, "node", append([]string{userDepsScript, "add"}, specs...)...)
+		}},
+		buildStep(ctx, repo),
+		{"Concluindo", func(log func(string)) error {
+			log("Os pacotes ficam em src/userplugins/package.json: atualizar o Bycord não mexe neles.")
+			log("Aperte Ctrl+R no Discord para carregar a build nova.")
+			return nil
+		}},
+	})
+}
+
 // UserPlugins lista os plugins da pessoa no código do Bycord desse Discord.
 func (a *App) UserPlugins(branch string) ([]UserPlugin, error) {
 	repo, err := repoOf(branch)

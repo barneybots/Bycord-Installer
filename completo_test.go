@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -123,4 +125,75 @@ func TestCompletoDeVerdade(t *testing.T) {
 
 	// Rodar de novo na mesma pasta reaproveita o clone (git pull) em vez de recusar.
 	runSteps(a.sourceSteps(folder)[:1])
+}
+
+func TestParsePackageSpecs(t *testing.T) {
+	got, err := parsePackageSpecs("pnpm add -w jszip@3.10.1  sucrase @types/node@^22.1.0")
+	if err != nil || strings.Join(got, " ") != "jszip@3.10.1 sucrase @types/node@^22.1.0" {
+		t.Fatalf("got %v %v", got, err)
+	}
+	for _, bad := range []string{"", "pnpm add -w", `a"b`, "x&calc", "../x", "jszip@1 %PATH%"} {
+		if _, err := parsePackageSpecs(bad); err == nil {
+			t.Errorf("%q deveria ser recusado", bad)
+		}
+	}
+}
+
+// TestPacotesDeVerdade usa um clone já compilado (BYCORD_TEST_REPO) cujo origin aceita push de outro
+// clone (BYCORD_TEST_DEV). Simula "pnpm add -w" na raiz + uma atualização que muda o package.json e
+// confere que o Atualizar do instalador não trava, guarda os pacotes em src/userplugins e compila.
+func TestPacotesDeVerdade(t *testing.T) {
+	repo, dev := os.Getenv("BYCORD_TEST_REPO"), os.Getenv("BYCORD_TEST_DEV")
+	if repo == "" || dev == "" {
+		t.Skip("defina BYCORD_TEST_REPO e BYCORD_TEST_DEV para rodar")
+	}
+	ctx := context.Background()
+	var lines []string
+	log := func(s string) { lines = append(lines, s) }
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			if len(lines) > 25 {
+				lines = lines[len(lines)-25:]
+			}
+			t.Fatalf("%v\n%s", err, strings.Join(lines, "\n"))
+		}
+	}
+
+	must(runTool(ctx, repo, log, "pnpm", "add", "-w", "left-pad@1.3.0"))
+
+	// Atualização no "GitHub" que mexe no package.json.
+	b, _ := os.ReadFile(filepath.Join(dev, "package.json"))
+	os.WriteFile(filepath.Join(dev, "package.json"), []byte(strings.Replace(string(b), `"version": "`, `"description": "teste", "version": "`, 1)), 0o644)
+	must(runTool(ctx, dev, log, "git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "muda package.json"))
+	must(runTool(ctx, dev, log, "git", "push", "-q", "origin", "HEAD"))
+
+	a := NewApp()
+	for _, s := range a.sourceSteps(repo) {
+		must(s.run(log))
+		t.Logf("ok: %s", s.label)
+	}
+
+	out, _ := exec.Command("git", "-C", repo, "status", "--porcelain").Output()
+	if len(strings.TrimSpace(string(out))) > 0 {
+		t.Fatalf("o repositório ficou com mudanças:\n%s", out)
+	}
+	pkgs, err := listUserPackages(repo)
+	must(err)
+	names := []string{}
+	for _, p := range pkgs {
+		names = append(names, p.Name)
+	}
+	if !strings.Contains(strings.Join(names, ","), "left-pad") {
+		t.Fatalf("left-pad não foi para src/userplugins: %v", names)
+	}
+	t.Logf("pacotes em src/userplugins: %v", names)
+
+	// O botão Adicionar do instalador.
+	must(runTool(ctx, repo, log, "node", userDepsScript, "add", "is-odd@3.0.1"))
+	must(buildStep(ctx, repo).run(log))
+	renderer, _ := os.ReadFile(filepath.Join(repo, "dist", "renderer.js"))
+	if !strings.Contains(string(renderer), "TestePacotesOK") {
+		t.Fatal("o plugin de teste sumiu do renderer.js")
+	}
 }

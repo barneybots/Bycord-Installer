@@ -1,11 +1,11 @@
 import {
     ArrowLeft, CircleAlert, CircleCheck, CodeXml, Download, ExternalLink, FileCode, FolderCode, FolderOpen, Hammer, Info, Lock, Plus, Power,
-    Puzzle, RefreshCw, Repeat, ShieldCheck, Sparkles, Terminal, Trash, Undo2, Wrench, Zap,
+    Package, Puzzle, RefreshCw, Repeat, ShieldCheck, Sparkles, Terminal, Trash, Undo2, Wrench, Zap,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 
-import { api, DiscordInstall, FolderCheck, InstallOptions, Mode, NAME_RE, OpKind, Progress, Requirement, ToolsProgress, UserPlugin } from "./api";
+import { api, DiscordInstall, FolderCheck, InstallOptions, Mode, NAME_RE, OpKind, Progress, Requirement, ToolsProgress, UserPackage, UserPlugin } from "./api";
 import byto from "./assets/images/byto-acenando.webp";
 import bytoTrofeu from "./assets/images/byto-trofeu.webp";
 import { Badge, Button, Checkbox, Confetti, ProgressRing, softSpring, spring, StepList } from "./ui";
@@ -371,6 +371,7 @@ const OP_TITLE: Record<OpKind, string> = {
     update: "Atualizando o Bycord",
     uninstall: "Removendo o Bycord",
     build: "Compilando o Bycord",
+    packages: "Instalando pacotes",
 };
 
 export function Operation({ kind, options, target, onDone, onBack }: {
@@ -405,7 +406,7 @@ export function Operation({ kind, options, target, onDone, onBack }: {
     const failed = Boolean(progress?.error);
     const value = progress ? (progress.done ? 1 : (progress.step - 0.5) / progress.total) : 0.02;
     // Clonar e compilar demora: avisa e deixa a última linha do log à vista.
-    const slow = (kind === "install" && options.mode === "completo") || (kind === "update" && target?.install === "completo") || kind === "build";
+    const slow = (kind === "install" && options.mode === "completo") || (kind === "update" && target?.install === "completo") || kind === "build" || kind === "packages";
     const lastLine = log[log.length - 1] ?? "";
 
     return (
@@ -476,6 +477,7 @@ export function Done({ target, kind, mode, folder, onPlugins }: {
 }) {
     const [openError, setOpenError] = useState("");
     const celebrate = kind !== "uninstall";
+    const isBuild = kind === "build" || kind === "packages";
     const completo = kind === "install" ? mode === "completo" : target?.install === "completo";
 
     const title = {
@@ -484,6 +486,7 @@ export function Done({ target, kind, mode, folder, onPlugins }: {
         update: "Bycord atualizado!",
         uninstall: "Bycord removido",
         build: "Build pronta!",
+        packages: "Pacotes instalados!",
     }[kind];
 
     const tips = kind === "uninstall"
@@ -491,6 +494,11 @@ export function Done({ target, kind, mode, folder, onPlugins }: {
             { icon: <Undo2 size={16} />, text: "O Discord voltou a ser o original." },
             { icon: <FolderOpen size={16} />, text: "Suas configurações ficam em %APPDATA%\\Bycord, caso volte." },
         ]
+        : kind === "packages"
+            ? [
+                { icon: <RefreshCw size={16} />, text: "Aperte Ctrl+R no Discord para carregar a build nova." },
+                { icon: <Package size={16} />, text: "Ficam em src/userplugins/package.json: atualizar o Bycord não mexe neles." },
+            ]
         : kind === "build"
             ? [
                 { icon: <RefreshCw size={16} />, text: "Aperte Ctrl+R no Discord para carregar a build nova." },
@@ -512,7 +520,7 @@ export function Done({ target, kind, mode, folder, onPlugins }: {
 
     return (
         <motion.section className="screen done" variants={list} initial="hidden" animate="show">
-            {celebrate && kind !== "build" && <Confetti />}
+            {celebrate && !isBuild && <Confetti />}
 
             <motion.div className="done-hero" variants={item}>
                 <motion.div className={`done-badge ${celebrate ? "" : "neutral"}`} initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ ...spring, delay: 0.05 }}>
@@ -554,10 +562,10 @@ export function Done({ target, kind, mode, folder, onPlugins }: {
             <Actions>
                 <Button variant="subtle" icon={<ExternalLink size={15} />} onClick={() => api.openURL(REPO_URL)}>GitHub</Button>
                 <div className="actions-right">
-                    {kind === "build"
+                    {isBuild
                         ? <Button variant="ghost" icon={<Puzzle size={15} />} onClick={onPlugins}>Meus plugins</Button>
                         : <Button variant="ghost" onClick={() => api.quit()}>Fechar</Button>}
-                    {target && kind !== "uninstall" && kind !== "build" && (
+                    {target && kind !== "uninstall" && !isBuild && (
                         <Button arrow onClick={() => api.openDiscord(target.branch).then(err => err ? setOpenError(err) : api.quit())}>
                             Abrir o {target.name}
                         </Button>
@@ -643,8 +651,13 @@ export function Manage({ target, onBack, onReinstall, onRepair, onUpdate, onUnin
 
 /* ---------------- Meus plugins (modo Completo) ---------------- */
 
-export function MyPlugins({ target, onBack, onBuild }: { target: DiscordInstall; onBack: () => void; onBuild: () => void; }) {
+export function MyPlugins({ target, onBack, onBuild, onAddPackages }: {
+    target: DiscordInstall; onBack: () => void; onBuild: () => void; onAddPackages: (text: string) => void;
+}) {
     const [plugins, setPlugins] = useState<UserPlugin[] | null>(null);
+    const [packages, setPackages] = useState<UserPackage[] | null>(null);
+    const [pkgText, setPkgText] = useState("");
+    const [pkgError, setPkgError] = useState("");
     const [editor, setEditor] = useState(false);
     const [name, setName] = useState("");
     const [description, setDescription] = useState("");
@@ -660,7 +673,16 @@ export function MyPlugins({ target, onBack, onBuild }: { target: DiscordInstall;
     useEffect(() => {
         void load();
         api.hasEditor().then(setEditor);
+        api.userPackages(target.branch).then(setPackages).catch(() => setPackages([]));
     }, []);
+
+    const addPackages = async () => {
+        const text = pkgText.trim();
+        if (!text) return;
+        const err = await api.checkPackages(target.branch, text);
+        if (err) setPkgError(capitalize(err));
+        else onAddPackages(text);
+    };
 
     const nameOk = NAME_RE.test(name);
     const nameBad = name.length > 0 && !nameOk;
@@ -702,34 +724,63 @@ export function MyPlugins({ target, onBack, onBuild }: { target: DiscordInstall;
             />
 
             <motion.div className="plugins-grid" variants={item}>
-                <div className="plugin-list">
-                    {plugins === null && <span className="muted">Procurando…</span>}
-                    {plugins?.length === 0 && (
-                        <div className="empty">
-                            <strong>Nenhum plugin ainda</strong>
-                            Crie o primeiro ao lado: ele já vem com uma opção, um comando /barra e um aviso ao ligar.
+                <div className="plugins-left">
+                    <div className="plugin-list">
+                        {plugins === null && <span className="muted">Procurando…</span>}
+                        {plugins?.length === 0 && (
+                            <div className="empty">
+                                <strong>Nenhum plugin ainda</strong>
+                                Crie o primeiro ao lado: ele já vem com uma opção, um comando /barra e um aviso ao ligar.
+                            </div>
+                        )}
+                        <AnimatePresence initial={false}>
+                            {plugins?.map(p => (
+                                <motion.button
+                                    key={p.folder}
+                                    layout
+                                    initial={{ opacity: 0, y: 6 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    className={`card plugin-row ${created?.name === p.name ? "fresh" : ""}`}
+                                    onClick={() => openPlugin(p.path)}
+                                    title={editor ? "Abrir no VS Code" : "Abrir a pasta"}
+                                >
+                                    <span className="mode-icon"><FileCode size={16} /></span>
+                                    <span className="card-main">
+                                        <span className="card-title">{p.name}</span>
+                                        <code className="card-sub mono">userplugins/{p.folder}</code>
+                                    </span>
+                                    <ExternalLink size={14} className="row-go" />
+                                </motion.button>
+                            ))}
+                        </AnimatePresence>
+                    </div>
+
+                    <form className="packages" onSubmit={e => { e.preventDefault(); void addPackages(); }}>
+                        <div className="packages-head">
+                            <strong className="new-title"><Package size={15} /> Pacotes npm</strong>
+                            <span className="packages-list">
+                                {packages === null ? null : packages.length === 0
+                                    ? <span className="muted">Nenhum ainda. Atualizar o Bycord não mexe neles.</span>
+                                    : packages.map(p => (
+                                        <span key={p.name} className="pkg-chip" title={`${p.name}@${p.version}`}>
+                                            {p.name}<em>{p.version}</em>
+                                        </span>
+                                    ))}
+                            </span>
                         </div>
-                    )}
-                    <AnimatePresence initial={false}>
-                        {plugins?.map(p => (
-                            <motion.button
-                                key={p.folder}
-                                layout
-                                initial={{ opacity: 0, y: 6 }}
-                                animate={{ opacity: 1, y: 0 }}
-                                className={`card plugin-row ${created?.name === p.name ? "fresh" : ""}`}
-                                onClick={() => openPlugin(p.path)}
-                                title={editor ? "Abrir no VS Code" : "Abrir a pasta"}
-                            >
-                                <span className="mode-icon"><FileCode size={16} /></span>
-                                <span className="card-main">
-                                    <span className="card-title">{p.name}</span>
-                                    <code className="card-sub mono">userplugins/{p.folder}</code>
-                                </span>
-                                <ExternalLink size={14} className="row-go" />
-                            </motion.button>
-                        ))}
-                    </AnimatePresence>
+                        <div className="packages-row">
+                            <input
+                                className={`input mono ${pkgError ? "bad" : ""}`}
+                                value={pkgText}
+                                onChange={e => { setPkgText(e.target.value); setPkgError(""); }}
+                                placeholder="jszip@3.10.1 sucrase@3.35.1"
+                                spellCheck={false}
+                                aria-label="Pacotes para instalar"
+                            />
+                            <Button type="submit" className="btn-sm" variant="ghost" icon={<Plus size={14} />} disabled={!pkgText.trim()}>Adicionar</Button>
+                        </div>
+                        {pkgError && <span className="input-hint bad">{pkgError}</span>}
+                    </form>
                 </div>
 
                 <form className="new-plugin" onSubmit={e => { e.preventDefault(); void create(); }}>
