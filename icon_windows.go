@@ -60,7 +60,10 @@ func iconSource(inst DiscordInstall) string {
 		return ico
 	}
 	if inst.Branch == "phoenix" {
-		return filepath.Join(inst.Path, "app", "Discord.exe")
+		return filepath.Join(inst.Path, "Discord.exe")
+	}
+	if exes := phoenixExes(inst.Path); inst.Runtime == phoenixRuntime && len(exes) > 0 {
+		return exes[0]
 	}
 	if appDir, _ := latestAppDir(inst.Path); appDir != "" {
 		return filepath.Join(appDir, discordExe[inst.Branch])

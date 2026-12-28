@@ -1,22 +1,23 @@
-import {
-    ArrowLeft, CircleAlert, CircleCheck, CodeXml, Download, ExternalLink, FileCode, FolderCode, FolderOpen, Hammer, Info, Lock, Plus, Power,
-    Package, Puzzle, RefreshCw, Repeat, ShieldCheck, Sparkles, Terminal, Trash, Undo2, Wrench, Zap,
-} from "lucide-react";
+import { ArrowLeft, ArrowRight, Download, FolderOpen, Hammer, Plus, RefreshCw } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 
 import { api, DiscordInstall, FolderCheck, InstallOptions, Mode, NAME_RE, OpKind, Progress, Requirement, ToolsProgress, UserPackage, UserPlugin } from "./api";
 import byto from "./assets/images/byto-acenando.webp";
 import bytoTrofeu from "./assets/images/byto-trofeu.webp";
-import { Badge, Button, Checkbox, Confetti, ProgressRing, softSpring, spring, StepList } from "./ui";
+import { Button, Checkbox, ProgressLine, quick, StepList } from "./ui";
 
 const REPO_URL = "https://github.com/barneybots/Bycord";
 
-/* Entrada em cascata para os itens de cada tela. */
-const list = { show: { transition: { staggerChildren: 0.05, delayChildren: 0.05 } } };
-const item = { hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0, transition: softSpring } };
-
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/* Abre e fecha um trecho da tela sem dar um pulo no resto. */
+const fold = {
+    initial: { opacity: 0, height: 0 },
+    animate: { opacity: 1, height: "auto" },
+    exit: { opacity: 0, height: 0 },
+    transition: quick,
+};
 
 function Actions({ children }: { children: React.ReactNode; }) {
     return <footer className="actions">{children}</footer>;
@@ -26,98 +27,88 @@ function Back({ onClick }: { onClick: () => void; }) {
     return <Button variant="ghost" icon={<ArrowLeft size={16} />} onClick={onClick}>Voltar</Button>;
 }
 
-function Heading({ title, sub, aside }: { title: string; sub?: React.ReactNode; aside?: React.ReactNode; }) {
+/* mark: a pontuação do fim do título, no vermelho da assinatura. */
+function Heading({ title, mark, sub, aside }: { title: string; mark?: string; sub?: React.ReactNode; aside?: React.ReactNode; }) {
     return (
-        <motion.div className="heading" variants={item}>
+        <div className="heading">
             <div>
-                <h2>{title}</h2>
+                <h2>{title}{mark && <span className="dot">{mark}</span>}</h2>
                 {sub && <p className="sub">{sub}</p>}
             </div>
             {aside}
-        </motion.div>
+        </div>
     );
 }
 
-/* ---------------- Boas-vindas ---------------- */
-
-export function Welcome({ version, onStart }: { version: string; onStart: () => void; }) {
-    const features = [
-        { icon: <Zap size={16} />, title: "Instala em segundos", text: "Baixa só o necessário, ~1 MB." },
-        { icon: <Undo2 size={16} />, title: "Desfaz quando quiser", text: "O Discord original fica guardado." },
-        { icon: <ShieldCheck size={16} />, title: "Gratuito e aberto", text: "Código no GitHub, baseado no Vencord." },
-    ];
-
+function Failure({ title, children }: { title: string; children: React.ReactNode; }) {
     return (
-        <motion.section className="screen welcome" variants={list} initial="hidden" animate="show">
-            <div className="welcome-copy">
-                <motion.span className="eyebrow" variants={item}><Sparkles size={13} /> Instalador · v{version}</motion.span>
-                <motion.h1 variants={item}>Seu Discord,<br /><span className="grad">do seu jeito.</span></motion.h1>
-                <motion.p className="lead" variants={item}>
-                    O Bycord é um client mod com plugins, temas e visual próprio. Escolha o Discord,
-                    clique em instalar e pronto.
-                </motion.p>
-                <motion.ul className="features" variants={list}>
-                    {features.map(f => (
-                        <motion.li key={f.title} variants={item}>
-                            <span className="feature-icon">{f.icon}</span>
-                            <span><strong>{f.title}</strong>{f.text}</span>
-                        </motion.li>
-                    ))}
-                </motion.ul>
+        <div className="callout danger" role="alert">
+            <div className="callout-inner">
+                <strong>{title}</strong>
+                <span className="selectable">{children}</span>
             </div>
-
-            <motion.div className="welcome-art" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ ...softSpring, delay: 0.15 }}>
-                <div className="halo" />
-                <div className="orbit orbit-a"><span /></div>
-                <div className="orbit orbit-b"><span /></div>
-                <motion.img
-                    src={byto}
-                    alt="Byto, o mascote do Bycord"
-                    className="welcome-byto"
-                    animate={{ y: [0, -10, 0], rotate: [0, -1.5, 0] }}
-                    transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
-                />
-            </motion.div>
-
-            <Actions>
-                <p className="tos"><Info size={14} /> Client mods violam os Termos do Discord. Use por sua conta e risco.</p>
-                <Button arrow onClick={onStart}>Começar</Button>
-            </Actions>
-        </motion.section>
+        </div>
     );
 }
 
 /* ---------------- Escolher o Discord ---------------- */
 
-const BRANCH_GLYPH: Record<string, string> = { stable: "S", ptb: "P", canary: "C", development: "D", phoenix: "Φ" };
+const BRANCH_GLYPH: Record<string, string> = { stable: "S", ptb: "P", canary: "C", development: "D" };
 
 /* Ícone da própria instalação do Discord; se não der para ler, mostra a letra. */
 function BranchIcon({ install }: { install: DiscordInstall; }) {
     if (install.icon) return <img className="branch-icon" src={install.icon} alt="" draggable={false} />;
-    return <span className={`glyph glyph-${install.branch}`}>{BRANCH_GLYPH[install.branch] ?? "D"}</span>;
+    return <span className="glyph" aria-hidden>{BRANCH_GLYPH[install.branch.replace(/-?phoenix$/, "")] ?? "D"}</span>;
 }
 
-function stateBadge(d: DiscordInstall) {
-    if (d.state === "bycord") return <Badge tone="accent">Com Bycord</Badge>;
-    if (d.state === "other") return <Badge tone="warn">Com {d.mod}</Badge>;
-    if (d.state === "unsupported") return <Badge tone="muted">Não suportado</Badge>;
-    if (d.state === "broken") return <Badge tone="danger">Com problema</Badge>;
-    return <Badge>Sem mod</Badge>;
+function StateLabel({ install: d }: { install: DiscordInstall; }) {
+    const [tone, text] = d.state === "bycord" ? ["on", "Bycord"]
+        : d.state === "other" ? ["warn", capitalize(d.mod)]
+            : d.state === "broken" ? ["danger", "com problema"]
+                : d.state === "unsupported" ? ["", "sem suporte"]
+                    : ["", "sem mod"];
+    return <span className={`mono row-state ${tone}`}>{text}</span>;
 }
 
-export function ChooseDiscord({ discords, branch, onSelect, replaceOther, onReplaceOther, onRefresh, onBack, onNext }: {
+/* Uma linha por Discord: o clássico e o Phoenix dele ficam lado a lado. */
+function groupByDiscord(discords: DiscordInstall[]) {
+    const groups: { name: string; classic?: DiscordInstall; phoenix?: DiscordInstall; }[] = [];
+    for (const d of discords) {
+        const name = d.name.replace(/ Phoenix$/, "");
+        let group = groups.find(g => g.name === name);
+        if (!group) groups.push(group = { name });
+        group[d.runtime || "classic"] = d;
+    }
+    return groups;
+}
+
+function RuntimeCell({ install: d, label, on, onSelect }: { install?: DiscordInstall; label: string; on: boolean; onSelect: (b: string) => void; }) {
+    if (!d) return <span className="cell" />;
+    return (
+        <button className="cell" disabled={!d.supported} aria-pressed={on} aria-label={d.name} onClick={() => onSelect(d.branch)}>
+            <span className="pick" />
+            <span className="cell-title">{label}</span>
+            <span className="mono">{d.version}</span>
+            <StateLabel install={d} />
+        </button>
+    );
+}
+
+export function ChooseDiscord({ discords, branch, onSelect, replaceOther, onReplaceOther, onRefresh, onNext }: {
     discords: DiscordInstall[] | null; branch: string; onSelect: (b: string) => void;
-    replaceOther: boolean; onReplaceOther: (v: boolean) => void; onRefresh: () => void;
-    onBack: () => void; onNext: () => void;
+    replaceOther: boolean; onReplaceOther: (v: boolean) => void; onRefresh: () => void; onNext: () => void;
 }) {
     const selected = discords?.find(d => d.branch === branch);
+    const groups = groupByDiscord(discords ?? []);
+    const anyPhoenix = groups.some(g => g.phoenix);
     const blocked = !selected?.supported || selected.state === "broken" || (selected.state === "other" && !replaceOther);
 
     return (
-        <motion.section className="screen" variants={list} initial="hidden" animate="show">
+        <section className="screen">
             <Heading
-                title="Em qual Discord?"
-                sub="Encontrei estes no seu PC. Só o que você escolher é alterado."
+                title="Onde instalar"
+                mark="?"
+                sub="Só o Discord que você escolher é alterado, e dá para desfazer."
                 aside={
                     <button className="icon-btn" onClick={onRefresh} aria-label="Procurar de novo" title="Procurar de novo">
                         <RefreshCw size={16} className={discords === null ? "spin" : ""} />
@@ -125,143 +116,88 @@ export function ChooseDiscord({ discords, branch, onSelect, replaceOther, onRepl
                 }
             />
 
-            <motion.div className="cards" variants={list}>
+            <div className="rows">
                 {discords?.length === 0 && (
-                    <motion.div className="empty" variants={item}>
-                        <strong>Nenhum Discord encontrado</strong>
-                        Instale o Discord (de preferência o Canary, para testar) e clique em procurar de novo.
-                    </motion.div>
+                    <div className="empty">
+                        <img src={byto} alt="" className="byto" />
+                        <span><strong>Nenhum Discord encontrado</strong>Instale o Discord e clique em procurar de novo.</span>
+                    </div>
                 )}
-                {discords?.map(d => {
-                    const active = branch === d.branch;
-                    return (
-                        <motion.button
-                            key={d.branch}
-                            variants={item}
-                            className={`card discord ${active ? "active" : ""}`}
-                            disabled={!d.supported}
-                            aria-pressed={active}
-                            onClick={() => onSelect(d.branch)}
-                            whileHover={d.supported ? { y: -1 } : undefined}
-                        >
-                            {active && <motion.span layoutId="discord-ring" className="card-ring" transition={spring} />}
-                            <BranchIcon install={d} />
-                            <span className="card-main">
-                                <span className="card-title">{d.name}</span>
-                                <span className="card-sub">
-                                    {d.supported ? `Versão ${d.version}` : <><Lock size={11} /> Feito em Rust, sem Electron: o Bycord não roda nele</>}
-                                </span>
-                            </span>
-                            {stateBadge(d)}
-                            <span className={`radio ${active ? "on" : ""}`}>
-                                <AnimatePresence>{active && <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }} transition={spring} />}</AnimatePresence>
-                            </span>
-                        </motion.button>
-                    );
-                })}
-            </motion.div>
+                {groups.map(g => (
+                    <div key={g.name} className="group" role="group" aria-label={g.name}>
+                        <span className="group-name"><BranchIcon install={(g.classic ?? g.phoenix)!} />{g.name}</span>
+                        <RuntimeCell install={g.classic} label="Clássico" on={branch === g.classic?.branch} onSelect={onSelect} />
+                        {anyPhoenix && <RuntimeCell install={g.phoenix} label="Phoenix" on={branch === g.phoenix?.branch} onSelect={onSelect} />}
+                    </div>
+                ))}
+            </div>
 
             <AnimatePresence initial={false}>
                 {selected?.state === "other" && (
-                    <motion.div
-                        key="other"
-                        className="callout warn"
-                        initial={{ opacity: 0, height: 0 }}
-                        animate={{ opacity: 1, height: "auto" }}
-                        exit={{ opacity: 0, height: 0 }}
-                        transition={softSpring}
-                    >
+                    <motion.div key="other" className="callout warn" {...fold}>
                         <div className="callout-inner">
-                            <strong>Esse Discord já tem o {selected.mod}</strong>
-                            <span>Só cabe um mod por Discord. O {selected.mod} sai deste Discord, mas os arquivos e configurações dele continuam no PC.</span>
-                            <Checkbox checked={replaceOther} onChange={onReplaceOther}>
-                                Trocar o {selected.mod} pelo Bycord no {selected.name}
-                            </Checkbox>
+                            <strong>Esse Discord já tem {selected.mod === "outro mod" ? "outro mod" : `o ${selected.mod}`}</strong>
+                            <span>Só cabe um mod por Discord. Ele sai deste Discord, mas os arquivos e as configurações dele continuam no PC.</span>
+                            <Checkbox checked={replaceOther} onChange={onReplaceOther}>Trocar pelo Bycord no {selected.name}</Checkbox>
                         </div>
                     </motion.div>
                 )}
             </AnimatePresence>
 
             <Actions>
-                <Back onClick={onBack} />
+                <p className="note">Client mods violam os Termos do Discord. Use por sua conta e risco.</p>
                 <Button arrow onClick={onNext} disabled={blocked}>{selected?.state === "bycord" ? "Gerenciar" : "Continuar"}</Button>
             </Actions>
-        </motion.section>
+        </section>
     );
 }
 
 /* ---------------- Modo ---------------- */
+
+const MODES: { id: Mode; title: string; tag: string; points: string[]; }[] = [
+    { id: "rapido", title: "Rápido", tag: "recomendado", points: ["Baixa o Bycord pronto, ~1 MB", "Não precisa de mais nada no PC", "Se atualiza sozinho"] },
+    { id: "completo", title: "Completo", tag: "para quem programa", points: ["Baixa o código e compila aqui, ~500 MB", "Deixa criar seus próprios plugins", "Atualiza com git pull"] },
+];
 
 export function ChooseMode({ mode, onMode, folder, folderCheck, onChooseFolder, reqs, onRecheck, target, onBack, onNext }: {
     mode: Mode; onMode: (m: Mode) => void; folder: string; folderCheck: FolderCheck | null; onChooseFolder: () => void;
     reqs: Requirement[] | null; onRecheck: () => void; target?: DiscordInstall; onBack: () => void; onNext: () => void;
 }) {
     const blocked = mode === "completo" && (!reqs || reqs.some(r => !r.found) || !folderCheck || Boolean(folderCheck.error));
-    const modes = [
-        {
-            id: "rapido" as Mode, icon: <Zap size={20} />, title: "Rápido", tag: "Recomendado",
-            text: "Baixa só o Bycord pronto e instala.",
-            points: ["Não precisa de nada instalado", "Se atualiza sozinho", "~1 MB em %APPDATA%\\Bycord"],
-        },
-        {
-            id: "completo" as Mode, icon: <CodeXml size={20} />, title: "Completo", tag: "Para quem programa",
-            text: "Baixa o código e compila no seu PC.",
-            points: ["Crie seus próprios plugins", "Atualiza com git pull", "~500 MB; baixa Git, Node e pnpm se faltar"],
-        },
-    ];
 
     return (
-        <motion.section className="screen" variants={list} initial="hidden" animate="show">
-            <Heading title="Como instalar?" sub={<>No <b>{target?.name}</b>. Dá para trocar de modo depois.</>} />
+        <section className="screen">
+            <Heading title="Como instalar" mark="?" sub={<>No <b>{target?.name}</b>. Dá para trocar de modo depois.</>} />
 
-            <motion.div className="modes" variants={list}>
-                {modes.map(m => {
-                    const active = mode === m.id;
-                    return (
-                        <motion.button
-                            key={m.id}
-                            variants={item}
-                            className={`card mode ${active ? "active" : ""}`}
-                            aria-pressed={active}
-                            onClick={() => onMode(m.id)}
-                            whileHover={{ y: -2 }}
-                        >
-                            {active && <motion.span layoutId="mode-ring" className="card-ring" transition={spring} />}
-                            <span className="mode-top">
-                                <span className="mode-icon">{m.icon}</span>
-                                <span className={`tag ${m.id === "rapido" ? "tag-accent" : ""}`}>{m.tag}</span>
-                            </span>
-                            <span className="card-title big">{m.title}</span>
-                            <span className="card-sub">{m.text}</span>
-                            <ul className="points">{m.points.map(p => <li key={p}>{p}</li>)}</ul>
-                        </motion.button>
-                    );
-                })}
-            </motion.div>
+            <div className="modes">
+                {MODES.map(m => (
+                    <button key={m.id} className="mode" aria-pressed={mode === m.id} onClick={() => onMode(m.id)}>
+                        <span className="mode-top">
+                            <span className="pick" />
+                            <span className="mode-title">{m.title}</span>
+                            <span className="mono">{m.tag}</span>
+                        </span>
+                        <ul className="points">{m.points.map(p => <li key={p}>{p}</li>)}</ul>
+                    </button>
+                ))}
+            </div>
 
             <AnimatePresence initial={false}>
                 {mode === "completo" && (
-                    <motion.div
-                        key="dev"
-                        className="dev-panel"
-                        initial={{ opacity: 0, height: 0 }}
-                        animate={{ opacity: 1, height: "auto" }}
-                        exit={{ opacity: 0, height: 0 }}
-                        transition={softSpring}
-                    >
+                    <motion.div key="dev" className="dev-panel" {...fold}>
                         <div className="dev-inner">
                             <div className="field">
-                                <FolderOpen size={15} />
+                                <span>Pasta do código</span>
                                 <code title={folder}>{folder}</code>
                                 <button className="link" onClick={onChooseFolder}>Alterar</button>
                             </div>
                             {folderCheck && (
                                 <p className={`folder-note ${folderCheck.error ? "bad" : ""}`}>
                                     {folderCheck.error
-                                        ? <><CircleAlert size={13} /> {capitalize(folderCheck.error)}.</>
+                                        ? `${capitalize(folderCheck.error)}.`
                                         : folderCheck.state === "bycord"
-                                            ? <><CircleCheck size={13} /> Essa pasta já tem o código do Bycord: vou atualizar e usar ela.</>
-                                            : <><CircleCheck size={13} /> O código vai ser baixado nessa pasta.</>}
+                                            ? "Essa pasta já tem o código do Bycord: vou atualizar e usar ela."
+                                            : "O código vai ser baixado nessa pasta."}
                                 </p>
                             )}
                             <Tools reqs={reqs} onRecheck={onRecheck} />
@@ -274,7 +210,37 @@ export function ChooseMode({ mode, onMode, folder, folderCheck, onChooseFolder, 
                 <Back onClick={onBack} />
                 <Button arrow onClick={onNext} disabled={blocked}>Instalar</Button>
             </Actions>
-        </motion.section>
+        </section>
+    );
+}
+
+/* ---------------- Antes de instalar no Phoenix ---------------- */
+
+/* O atalho do Discord abre o clássico ou o Phoenix conforme a pessoa deixou nas configurações dele. */
+function switchTip(classicHasMod: boolean) {
+    return "Hoje o atalho do Discord abre o clássico. Para usar o Phoenix, troque nas configurações do Discord."
+        + (classicHasMod ? " Se a troca não aparecer, desligue “Bloquear o Discord Phoenix” nas configurações do mod que está no clássico." : "");
+}
+
+export function PhoenixNotes({ target, classic, onBack, onNext }: {
+    target: DiscordInstall; classic?: DiscordInstall; onBack: () => void; onNext: () => void;
+}) {
+    return (
+        <section className="screen">
+            <Heading title="Antes de instalar" mark="." sub={<>No <b>{target.name}</b>. O Bycord para o Phoenix é beta.</>} />
+
+            <ul className="tips">
+                <li><strong>Nem tudo funciona ainda.</strong> Vários plugins do clássico faltam ou funcionam só em parte no Phoenix.</li>
+                <li><strong>Baixa cerca de 45 MB.</strong> Se atualiza por aqui, em Gerenciar.</li>
+                <li><strong>Altera o Discord.exe do Phoenix</strong> para ele carregar o Bycord. A assinatura do arquivo deixa de valer e o antivírus pode avisar. Desinstalar desfaz.</li>
+                {classic && !target.opens && <li>{switchTip(classic.state !== "clean")}</li>}
+            </ul>
+
+            <Actions>
+                <Back onClick={onBack} />
+                <Button arrow onClick={onNext}>Instalar</Button>
+            </Actions>
+        </section>
     );
 }
 
@@ -324,18 +290,17 @@ function Tools({ reqs, onRecheck }: { reqs: Requirement[] | null; onRecheck: () 
             {!reqs && <span className="muted">Conferindo ferramentas…</span>}
             {reqs?.map(r => (
                 <span key={r.name} className={`tool ${r.found ? "ok" : "missing"}`}>
-                    <span className="tool-dot" />
                     {r.name}
                     {r.found
                         ? <em>{r.version}{r.portable && " · portátil"}</em>
                         : <em>{r.note ? `${r.version} · ${r.note}` : "falta"}</em>}
                 </span>
             ))}
-            {!running && missing.length === 0 && reqs && <button className="link" onClick={onRecheck}>conferir de novo</button>}
+            {!running && missing.length === 0 && reqs && <button className="link" onClick={onRecheck}>Conferir de novo</button>}
 
             <AnimatePresence initial={false} mode="wait">
                 {running ? (
-                    <motion.div key="baixando" className="tools-progress" initial={{ opacity: 0, x: 6 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}>
+                    <motion.div key="baixando" className="tools-progress" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
                         <div className="tools-progress-text">
                             <span>
                                 {progress.tool ? `${TOOL_PHASE[progress.phase] ?? "Preparando o"} ${progress.tool}` : "Preparando…"}
@@ -351,8 +316,8 @@ function Tools({ reqs, onRecheck }: { reqs: Requirement[] | null; onRecheck: () 
                         </div>
                     </motion.div>
                 ) : missing.length > 0 ? (
-                    <motion.div key="botao" className="tools-get" initial={{ opacity: 0, x: 6 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}>
-                        {error && <span className="tools-error" title={capitalize(error)}><CircleAlert size={13} /> {capitalize(error)}</span>}
+                    <motion.div key="botao" className="tools-get" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+                        {error && <span className="tools-error" title={capitalize(error)}>{capitalize(error)}</span>}
                         <Button className="btn-sm" icon={<Download size={15} />} onClick={download} title={hint}>
                             {error ? "Tentar de novo" : `Baixar o que falta (~${total} MB)`}
                         </Button>
@@ -410,55 +375,29 @@ export function Operation({ kind, options, target, onDone, onBack }: {
     const lastLine = log[log.length - 1] ?? "";
 
     return (
-        <motion.section className="screen" variants={list} initial="hidden" animate="show">
+        <section className="screen">
             <Heading
-                title={failed ? "Algo deu errado" : progress?.done ? "Tudo certo!" : OP_TITLE[kind]}
+                title={failed ? "Algo deu errado" : progress?.done ? "Tudo certo" : OP_TITLE[kind]}
                 sub={<>
                     {target?.name}
-                    {kind === "install" && <> · modo {options.mode === "rapido" ? "Rápido" : "Completo"}</>}
+                    {kind === "install" && !target?.runtime && <> · modo {options.mode === "rapido" ? "Rápido" : "Completo"}</>}
                     {slow && !progress?.done && !failed && <> · pode levar alguns minutos</>}
                 </>}
             />
 
-            <motion.div className="op" variants={item}>
-                <ProgressRing value={value} state={failed ? "error" : progress?.done ? "done" : "running"} />
-                <div className="op-side">
-                    <StepList steps={progress?.steps ?? []} current={progress?.step ?? 0} done={Boolean(progress?.done)} failed={failed} />
-                    {slow && !showLog && !failed && !progress?.done && lastLine && (
-                        <p className="live-line mono" title={lastLine}>{lastLine}</p>
-                    )}
-                    <AnimatePresence>
-                        {failed && (
-                            <motion.div className="callout danger" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
-                                <div className="callout-inner">
-                                    <strong>Parou em “{progress!.label}”</strong>
-                                    <span className="selectable">{progress!.error}</span>
-                                </div>
-                            </motion.div>
-                        )}
-                    </AnimatePresence>
-                </div>
-            </motion.div>
+            <ProgressLine value={value} failed={failed} />
+            {!showLog && <StepList steps={progress?.steps ?? []} current={progress?.step ?? 0} done={Boolean(progress?.done)} failed={failed} />}
+            {failed && <Failure title={`Parou em “${progress!.label}”`}>{progress!.error}</Failure>}
 
-            <motion.div variants={item} className="log-wrap">
-                <button className="link log-toggle" onClick={() => setShowLog(s => !s)}>
-                    <Terminal size={13} /> {showLog ? "Esconder detalhes" : "Ver detalhes"}
-                </button>
-                <AnimatePresence initial={false}>
-                    {showLog && (
-                        <motion.pre
-                            ref={logRef}
-                            className="log"
-                            initial={{ opacity: 0, height: 0 }}
-                            animate={{ opacity: 1, height: 96 }}
-                            exit={{ opacity: 0, height: 0 }}
-                            transition={softSpring}
-                        >
-                            {log.join("\n")}
-                        </motion.pre>
+            <div className="log-wrap">
+                <div className="log-head">
+                    <button className="link" onClick={() => setShowLog(s => !s)}>{showLog ? "Esconder detalhes" : "Ver detalhes"}</button>
+                    {slow && !showLog && !failed && !progress?.done && lastLine && (
+                        <span className="live-line mono" title={lastLine}>{lastLine}</span>
                     )}
-                </AnimatePresence>
-            </motion.div>
+                </div>
+                {showLog && <pre ref={logRef} className="log">{log.join("\n")}</pre>}
+            </div>
 
             <Actions>
                 {failed ? <Back onClick={onBack} /> : <span />}
@@ -466,117 +405,92 @@ export function Operation({ kind, options, target, onDone, onBack }: {
                     ? <Button icon={<RefreshCw size={15} />} onClick={() => setAttempt(a => a + 1)}>Tentar de novo</Button>
                     : <Button arrow onClick={onDone} disabled={!progress?.done}>Continuar</Button>}
             </Actions>
-        </motion.section>
+        </section>
     );
 }
 
 /* ---------------- Pronto ---------------- */
 
+const DONE_TITLE: Record<OpKind, string> = {
+    install: "Bycord instalado",
+    repair: "Bycord reparado",
+    update: "Bycord atualizado",
+    uninstall: "Bycord removido",
+    build: "Build pronta",
+    packages: "Pacotes instalados",
+};
+
+const RELOAD = "Aperte Ctrl+R no Discord para carregar a build nova.";
+
+function phoenixTips(kind: OpKind, opens: boolean): string[] {
+    if (kind === "uninstall") return ["O Phoenix voltou a ser o original.", "Suas configurações continuam guardadas no PC, caso volte."];
+    return [
+        opens ? "Abra o Discord: o Bycord carrega junto com o Phoenix." : switchTip(false),
+        "Se o Phoenix se atualizar e o Bycord sumir, instale de novo por aqui.",
+    ];
+}
+
+function doneTips(kind: OpKind, completo: boolean, folder: string): string[] {
+    if (kind === "uninstall") return ["O Discord voltou a ser o original.", "Suas configurações ficam em %APPDATA%\\Bycord, caso volte."];
+    if (kind === "packages") return [RELOAD, "Ficam em src/userplugins/package.json: atualizar o Bycord não mexe neles."];
+    if (kind === "build") return [RELOAD, "Plugin novo começa desligado: ligue na Central de Plugins, com o selo Seu."];
+    if (kind === "update") return ["Reinicie o Discord para usar a versão nova."];
+    if (completo) return [
+        `O código ficou em ${folder || "sua pasta"}.`,
+        "Crie seus plugins aqui, em Gerenciar e depois Meus plugins.",
+        "Ele se atualiza com git pull, sozinho ou pelo Atualizar.",
+    ];
+    return [
+        "Nas configurações do Discord, procure a seção Bycord.",
+        "Ele se atualiza sozinho pelo GitHub.",
+        "Se o Discord atualizar e o Bycord sumir, use Reparar aqui.",
+    ];
+}
+
 export function Done({ target, kind, mode, folder, onPlugins }: {
     target?: DiscordInstall; kind: OpKind; mode: Mode; folder: string; onPlugins: () => void;
 }) {
     const [openError, setOpenError] = useState("");
-    const celebrate = kind !== "uninstall";
     const isBuild = kind === "build" || kind === "packages";
+    const removed = kind === "uninstall";
     const completo = kind === "install" ? mode === "completo" : target?.install === "completo";
 
-    const title = {
-        install: "Bycord instalado!",
-        repair: "Bycord reparado!",
-        update: "Bycord atualizado!",
-        uninstall: "Bycord removido",
-        build: "Build pronta!",
-        packages: "Pacotes instalados!",
-    }[kind];
-
-    const tips = kind === "uninstall"
-        ? [
-            { icon: <Undo2 size={16} />, text: "O Discord voltou a ser o original." },
-            { icon: <FolderOpen size={16} />, text: "Suas configurações ficam em %APPDATA%\\Bycord, caso volte." },
-        ]
-        : kind === "packages"
-            ? [
-                { icon: <RefreshCw size={16} />, text: "Aperte Ctrl+R no Discord para carregar a build nova." },
-                { icon: <Package size={16} />, text: "Ficam em src/userplugins/package.json: atualizar o Bycord não mexe neles." },
-            ]
-        : kind === "build"
-            ? [
-                { icon: <RefreshCw size={16} />, text: "Aperte Ctrl+R no Discord para carregar a build nova." },
-                { icon: <Puzzle size={16} />, text: "Plugin novo começa desligado: ligue na Central de Plugins, com o selo Seu." },
-            ]
-            : kind === "update"
-                ? [{ icon: <Power size={16} />, text: "Reinicie o Discord para usar a versão nova." }]
-                : completo
-                    ? [
-                        { icon: <FolderCode size={16} />, text: `O código ficou em ${folder || target?.repo || "sua pasta"}.` },
-                        { icon: <Puzzle size={16} />, text: "Crie seus plugins aqui em Gerenciar › Meus plugins." },
-                        { icon: <RefreshCw size={16} />, text: "Ele se atualiza com git pull, sozinho ou pelo Atualizar." },
-                    ]
-                    : [
-                        { icon: <Sparkles size={16} />, text: "Nas Configurações do Discord, procure a seção Bycord." },
-                        { icon: <RefreshCw size={16} />, text: "Ele se atualiza sozinho pelo GitHub." },
-                        { icon: <Wrench size={16} />, text: "Se o Discord atualizar e o Bycord sumir, use Reparar aqui." },
-                    ];
-
     return (
-        <motion.section className="screen done" variants={list} initial="hidden" animate="show">
-            {celebrate && !isBuild && <Confetti />}
+        <section className="screen">
+            <div className="done-body">
+                <div>
+                    <h2>{DONE_TITLE[kind]}<span className="dot">.</span></h2>
+                    <p className="sub">{removed ? "Do" : "No"} <b>{target?.name}</b>{completo && !removed && ", no modo Completo"}</p>
+                </div>
+                {!removed && <img src={bytoTrofeu} alt="" className="byto" />}
+            </div>
 
-            <motion.div className="done-hero" variants={item}>
-                <motion.div className={`done-badge ${celebrate ? "" : "neutral"}`} initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ ...spring, delay: 0.05 }}>
-                    <span className="done-burst" />
-                    {celebrate
-                        ? (
-                            <svg viewBox="0 0 24 24" width="40" height="40">
-                                <motion.path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"
-                                    initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.45, delay: 0.25 }} />
-                            </svg>
-                        )
-                        : <Undo2 size={34} />}
-                </motion.div>
-                <h2>{title}</h2>
-                <p className="sub">{kind === "uninstall" ? "do" : "no"} <b>{target?.name}</b>{completo && kind !== "uninstall" && " · modo Completo"}</p>
-            </motion.div>
+            <ul className="tips">
+                {(target?.runtime ? phoenixTips(kind, target.opens || target.branch === "phoenix") : doneTips(kind, completo, folder || target?.repo || "")).map(t => <li key={t}>{t}</li>)}
+            </ul>
 
-            <motion.ul className={`tips tips-${tips.length}`} variants={list}>
-                {tips.map(t => (
-                    <motion.li key={t.text} variants={item}>
-                        <span className="feature-icon">{t.icon}</span>{t.text}
-                    </motion.li>
-                ))}
-            </motion.ul>
-
-            {openError && <div className="callout danger"><div className="callout-inner"><strong>Não consegui abrir o Discord</strong><span>{openError}</span></div></div>}
-
-            {celebrate && (
-                <motion.img
-                    src={bytoTrofeu}
-                    alt=""
-                    className="done-byto"
-                    initial={{ y: 120, rotate: 12, opacity: 0 }}
-                    animate={{ y: 0, rotate: -4, opacity: 1 }}
-                    transition={{ ...softSpring, delay: 0.35 }}
-                />
-            )}
+            {openError && <Failure title="Não consegui abrir o Discord">{openError}</Failure>}
 
             <Actions>
-                <Button variant="subtle" icon={<ExternalLink size={15} />} onClick={() => api.openURL(REPO_URL)}>GitHub</Button>
+                <Button variant="subtle" onClick={() => api.openURL(REPO_URL)}>Código no GitHub</Button>
                 <div className="actions-right">
                     {isBuild
-                        ? <Button variant="ghost" icon={<Puzzle size={15} />} onClick={onPlugins}>Meus plugins</Button>
+                        ? <Button variant="ghost" onClick={onPlugins}>Meus plugins</Button>
                         : <Button variant="ghost" onClick={() => api.quit()}>Fechar</Button>}
-                    {target && kind !== "uninstall" && !isBuild && (
+                    {target && !removed && !isBuild && (
                         <Button arrow onClick={() => api.openDiscord(target.branch).then(err => err ? setOpenError(err) : api.quit())}>
-                            Abrir o {target.name}
+                            Abrir o {target.name.replace(/ Phoenix$/, "")}
                         </Button>
                     )}
                 </div>
             </Actions>
-        </motion.section>
+        </section>
     );
 }
 
 /* ---------------- Gerenciar ---------------- */
+
+interface ManageAction { title: string; text: string; onClick: () => void; danger?: boolean; }
 
 export function Manage({ target, onBack, onReinstall, onRepair, onUpdate, onUninstall, onPlugins }: {
     target: DiscordInstall; onBack: () => void; onReinstall: () => void;
@@ -590,62 +504,51 @@ export function Manage({ target, onBack, onReinstall, onRepair, onUpdate, onUnin
         setOpenError(err);
     };
 
-    const actions = completo
+    const remove: ManageAction = { title: "Desinstalar", text: "Devolve o Discord ao original.", onClick: onUninstall, danger: true };
+    const actions: ManageAction[] = target.runtime
         ? [
-            { icon: <Puzzle size={18} />, title: "Meus plugins", text: "Crie e compile seus plugins.", onClick: onPlugins, accent: true },
-            { icon: <FolderCode size={18} />, title: "Abrir o código", text: "No VS Code, ou na pasta.", onClick: openCode },
-            { icon: <RefreshCw size={18} />, title: "Atualizar", text: "git pull e compila de novo.", onClick: onUpdate },
-            { icon: <Wrench size={18} />, title: "Reparar", text: "Aplica o patch de novo.", onClick: onRepair },
-            { icon: <Repeat size={18} />, title: "Trocar de modo", text: "Volta para o modo Rápido.", onClick: onReinstall },
-            { icon: <Trash size={18} />, title: "Desinstalar", text: "Devolve o Discord ao original.", onClick: onUninstall, danger: true },
+            { title: "Atualizar", text: "Baixa e aplica a versão mais nova do Bycord para o Phoenix.", onClick: onUpdate },
+            { title: "Reparar", text: "Aplica de novo a versão que já foi baixada.", onClick: onRepair },
+            remove,
+        ]
+        : completo ? [
+            { title: "Meus plugins", text: "Crie e compile seus plugins.", onClick: onPlugins },
+            { title: "Abrir o código", text: "No VS Code, ou na pasta.", onClick: openCode },
+            { title: "Atualizar", text: "Busca o código novo e compila.", onClick: onUpdate },
+            { title: "Reparar", text: "Aplica o patch de novo.", onClick: onRepair },
+            { title: "Trocar de modo", text: "Volta para o modo Rápido.", onClick: onReinstall },
+            remove,
         ]
         : [
-            { icon: <Wrench size={18} />, title: "Reparar", text: "Aplica o patch de novo depois de uma atualização do Discord.", onClick: onRepair },
-            { icon: <RefreshCw size={18} />, title: "Atualizar", text: "Baixa agora a versão mais nova do Bycord.", onClick: onUpdate },
-            { icon: <Repeat size={18} />, title: "Trocar de modo", text: "Muda para o Completo e crie seus plugins.", onClick: onReinstall },
-            { icon: <Trash size={18} />, title: "Desinstalar", text: "Devolve o Discord ao original.", onClick: onUninstall, danger: true },
+            { title: "Atualizar", text: "Baixa agora a versão mais nova do Bycord.", onClick: onUpdate },
+            { title: "Reparar", text: "Aplica o patch de novo depois de uma atualização do Discord.", onClick: onRepair },
+            { title: "Trocar de modo", text: "Muda para o Completo, para criar seus plugins.", onClick: onReinstall },
+            remove,
         ];
+    const where = target.repo || target.modPath || target.path;
 
     return (
-        <motion.section className="screen" variants={list} initial="hidden" animate="show">
-            <Heading title="Gerenciar o Bycord" sub="Esse Discord já está com o Bycord." />
+        <section className="screen">
+            <Heading
+                title={target.name}
+                sub={<>Com o Bycord{target.runtime ? " beta" : target.install && <>, no modo {completo ? "Completo" : "Rápido"}</>}. <code className="selectable" title={where}>{where}</code></>}
+                aside={<BranchIcon install={target} />}
+            />
 
-            <motion.div className="manage-head" variants={item}>
-                <BranchIcon install={target} />
-                <span className="card-main">
-                    <span className="card-title">
-                        {target.name} <Badge tone="accent">Com Bycord</Badge>
-                        {target.install && <Badge>{completo ? "Completo" : "Rápido"}</Badge>}
-                    </span>
-                    <code className="card-sub mono" title={target.repo || target.modPath}>{target.repo || target.modPath || target.path}</code>
-                </span>
-            </motion.div>
-
-            {openError && <div className="callout danger"><div className="callout-inner"><strong>Não consegui abrir</strong><span>{openError}</span></div></div>}
-
-            <motion.div className={`manage ${completo ? "manage-6" : ""}`} variants={list}>
+            <div className="rows manage">
                 {actions.map(a => (
-                    <motion.button
-                        key={a.title}
-                        variants={item}
-                        className={`card action ${"danger" in a && a.danger ? "danger" : ""} ${"accent" in a && a.accent ? "accent" : ""}`}
-                        onClick={a.onClick}
-                        whileHover={{ y: -2 }}
-                    >
-                        <span className="mode-icon">{a.icon}</span>
-                        <span className="card-main">
-                            <span className="card-title">{a.title}</span>
-                            <span className="card-sub">{a.text}</span>
-                        </span>
-                    </motion.button>
+                    <button key={a.title} className={`row ${a.danger ? "danger" : ""}`} onClick={a.onClick}>
+                        <span className="row-title">{a.title}</span>
+                        <span className="row-sub">{a.text}</span>
+                        <ArrowRight size={16} className="row-go" />
+                    </button>
                 ))}
-            </motion.div>
+            </div>
 
-            <Actions>
-                <Back onClick={onBack} />
-                <span />
-            </Actions>
-        </motion.section>
+            {openError && <Failure title="Não consegui abrir">{openError}</Failure>}
+
+            <Actions><Back onClick={onBack} /></Actions>
+        </section>
     );
 }
 
@@ -712,7 +615,7 @@ export function MyPlugins({ target, onBack, onBuild, onAddPackages }: {
     };
 
     return (
-        <motion.section className="screen" variants={list} initial="hidden" animate="show">
+        <section className="screen">
             <Heading
                 title="Meus plugins"
                 sub={<>Ficam em <code className="inline-code">src/userplugins</code>: atualizar o Bycord nunca mexe neles.</>}
@@ -723,33 +626,31 @@ export function MyPlugins({ target, onBack, onBuild, onAddPackages }: {
                 }
             />
 
-            <motion.div className="plugins-grid" variants={item}>
+            <div className="plugins-grid">
                 <div className="plugins-left">
                     <div className="plugin-list">
                         {plugins === null && <span className="muted">Procurando…</span>}
                         {plugins?.length === 0 && (
                             <div className="empty">
-                                <strong>Nenhum plugin ainda</strong>
-                                Crie o primeiro ao lado: ele já vem com uma opção, um comando /barra e um aviso ao ligar.
+                                <img src={byto} alt="" className="byto" />
+                                <span><strong>Nenhum plugin ainda</strong>Crie o primeiro ao lado: ele já vem com uma opção, um comando /barra e um aviso ao ligar.</span>
                             </div>
                         )}
                         <AnimatePresence initial={false}>
                             {plugins?.map(p => (
                                 <motion.button
                                     key={p.folder}
-                                    layout
-                                    initial={{ opacity: 0, y: 6 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    className={`card plugin-row ${created?.name === p.name ? "fresh" : ""}`}
+                                    initial={{ opacity: 0 }}
+                                    animate={{ opacity: 1 }}
+                                    className={`row plugin-row ${created?.name === p.name ? "fresh" : ""}`}
                                     onClick={() => openPlugin(p.path)}
                                     title={editor ? "Abrir no VS Code" : "Abrir a pasta"}
                                 >
-                                    <span className="mode-icon"><FileCode size={16} /></span>
-                                    <span className="card-main">
-                                        <span className="card-title">{p.name}</span>
-                                        <code className="card-sub mono">userplugins/{p.folder}</code>
+                                    <span className="row-main">
+                                        <span className="row-title">{p.name}</span>
+                                        <code className="row-sub mono">userplugins/{p.folder}</code>
                                     </span>
-                                    <ExternalLink size={14} className="row-go" />
+                                    <ArrowRight size={16} className="row-go" />
                                 </motion.button>
                             ))}
                         </AnimatePresence>
@@ -757,7 +658,7 @@ export function MyPlugins({ target, onBack, onBuild, onAddPackages }: {
 
                     <form className="packages" onSubmit={e => { e.preventDefault(); void addPackages(); }}>
                         <div className="packages-head">
-                            <strong className="new-title"><Package size={15} /> Pacotes npm</strong>
+                            <strong className="new-title">Pacotes npm</strong>
                             <span className="packages-list">
                                 {packages === null ? null : packages.length === 0
                                     ? <span className="muted">Nenhum ainda. Atualizar o Bycord não mexe neles.</span>
@@ -784,7 +685,7 @@ export function MyPlugins({ target, onBack, onBuild, onAddPackages }: {
                 </div>
 
                 <form className="new-plugin" onSubmit={e => { e.preventDefault(); void create(); }}>
-                    <strong className="new-title"><Plus size={15} /> Novo plugin</strong>
+                    <strong className="new-title">Novo plugin</strong>
                     <label className="input-label">
                         Nome
                         <input
@@ -808,16 +709,16 @@ export function MyPlugins({ target, onBack, onBuild, onAddPackages }: {
                     </label>
                     <Button type="submit" icon={<Plus size={15} />} disabled={!nameOk || busy}>Criar plugin</Button>
                 </form>
-            </motion.div>
+            </div>
 
             <AnimatePresence initial={false}>
                 {error && (
-                    <motion.div key="err" className="callout danger" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}>
+                    <motion.div key="err" className="callout danger" {...fold}>
                         <div className="callout-inner"><span className="selectable">{error}</span></div>
                     </motion.div>
                 )}
                 {created && !error && (
-                    <motion.div key="ok" className="callout ok" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}>
+                    <motion.div key="ok" className="callout ok" {...fold}>
                         <div className="callout-inner">
                             <strong>{created.name} criado</strong>
                             <span>
@@ -831,10 +732,10 @@ export function MyPlugins({ target, onBack, onBuild, onAddPackages }: {
             <Actions>
                 <Back onClick={onBack} />
                 <div className="actions-right">
-                    <span className="actions-hint">Mexeu num plugin? Compile para ele entrar no Discord.</span>
+                    <span className="note">Mexeu num plugin? Compile para ele entrar no Discord.</span>
                     <Button icon={<Hammer size={15} />} onClick={onBuild} disabled={!plugins?.length}>Compilar</Button>
                 </div>
             </Actions>
-        </motion.section>
+        </section>
     );
 }

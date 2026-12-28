@@ -17,6 +17,10 @@ export interface DiscordInstall {
     install: "rapido" | "completo" | "";
     /** No modo Completo, a pasta do código. */
     repo: string;
+    /** "phoenix", ou "" no Discord clássico. */
+    runtime: "phoenix" | "";
+    /** Com clássico e Phoenix juntos, é este que o atalho do Discord abre. */
+    opens: boolean;
 }
 
 export interface Requirement {
@@ -84,6 +88,7 @@ export type OpKind = "install" | "repair" | "update" | "uninstall" | "build" | "
 
 type GoApp = {
     Version(): Promise<string>;
+    Glass(): Promise<boolean>;
     ListDiscords(): Promise<DiscordInstall[]>;
     CheckRequirements(): Promise<Requirement[]>;
     InstallTools(): Promise<void>;
@@ -121,21 +126,38 @@ const SAMPLE_REPO = "C:\\Users\\voce\\Documents\\Bycord";
 // Na prévia, ?rapido mostra o Development como instalado pelo modo Rápido.
 const sampleCompleto = !location.search.includes("rapido");
 
+const sampleOf = (d: Partial<DiscordInstall> & Pick<DiscordInstall, "branch" | "name" | "path">): DiscordInstall =>
+    ({ version: "", state: "clean", mod: "", modPath: "", supported: true, icon: "", install: "", repo: "", runtime: "", opens: false, ...d });
+
+const samplePhoenix = (branch: string, name: string, dir: string, d: Partial<DiscordInstall>) =>
+    sampleOf({ branch: `${branch}-phoenix`, name: `${name} Phoenix`, path: `%LOCALAPPDATA%\\${dir}`, runtime: "phoenix", ...d });
+
 const sample: DiscordInstall[] = [
-    { branch: "stable", name: "Discord", path: "%LOCALAPPDATA%\\Discord", version: "1.0.9270", state: "other", mod: "Equicord", modPath: "", supported: true, icon: "", install: "", repo: "" },
-    { branch: "canary", name: "Discord Canary", path: "%LOCALAPPDATA%\\DiscordCanary", version: "1.0.812", state: "clean", mod: "", modPath: "", supported: true, icon: "", install: "", repo: "" },
-    {
+    sampleOf({ branch: "stable", name: "Discord", path: "%LOCALAPPDATA%\\Discord", version: "1.0.9270", state: "other", mod: "Equicord", opens: true }),
+    samplePhoenix("stable", "Discord", "Discord", { version: "2.0.102170" }),
+    sampleOf({ branch: "ptb", name: "Discord PTB", path: "%LOCALAPPDATA%\\DiscordPTB", version: "1.0.1120" }),
+    sampleOf({ branch: "canary", name: "Discord Canary", path: "%LOCALAPPDATA%\\DiscordCanary", version: "1.0.812" }),
+    samplePhoenix("canary", "Discord Canary", "DiscordCanary", {
+        version: "2.0.102255", state: "bycord", mod: "Bycord", install: "rapido", opens: true,
+        modPath: "%LOCALAPPDATA%\\DiscordCanary\\phoenix-2.0.102255\\version.dll",
+    }),
+    sampleOf({
         branch: "development", name: "Discord Development", path: "%LOCALAPPDATA%\\DiscordDevelopment", version: "1.0.1039", state: "bycord", mod: "Bycord",
         modPath: sampleCompleto ? SAMPLE_REPO + "\\dist\\patcher.js" : "C:\\Users\\voce\\AppData\\Roaming\\Bycord\\dist\\patcher.js",
-        supported: true, icon: "", install: sampleCompleto ? "completo" : "rapido", repo: sampleCompleto ? SAMPLE_REPO : "",
-    },
-    { branch: "phoenix", name: "Discord Phoenix", path: "%LOCALAPPDATA%\\DiscordPhoenix", version: "", state: "unsupported", mod: "", modPath: "", supported: false, icon: "", install: "", repo: "" },
+        install: sampleCompleto ? "completo" : "rapido", repo: sampleCompleto ? SAMPLE_REPO : "",
+    }),
+    sampleOf({ branch: "phoenix", name: "Phoenix avulso", path: "%LOCALAPPDATA%\\DiscordPhoenix\\app", state: "unsupported", supported: false, runtime: "phoenix" }),
 ];
 
 const SOURCE_STEPS = ["Baixando o código", "Instalando dependências", "Compilando"];
 
 function sampleSteps(kind: OpKind, opts: InstallOptions): string[] {
     const completo = kind === "install" ? opts.mode === "completo" : sampleCompleto && opts.branch === "development";
+    if (opts.branch.endsWith("phoenix")) {
+        if (kind === "uninstall") return ["Fechando o Discord Phoenix", "Removendo o Bycord", "Conferindo"];
+        const apply = ["Fechando o Discord Phoenix", "Aplicando no Phoenix", "Conferindo"];
+        return kind === "repair" ? apply : ["Baixando o Bycord", ...apply];
+    }
     switch (kind) {
         case "install":
             return completo
@@ -226,6 +248,8 @@ function fakeTools(onProgress: (p: ToolsProgress) => void) {
 
 export const api = {
     version: () => go ? go.Version() : Promise.resolve("0.5.0"),
+    /** A janela tem o fundo de vidro do Windows 11? */
+    glass: () => go ? go.Glass() : Promise.resolve(location.search.includes("vidro")),
     listDiscords: () => go ? go.ListDiscords() : Promise.resolve(sample),
     checkRequirements: () => go ? go.CheckRequirements() : Promise.resolve(sampleRequirements()),
     /** Baixa as ferramentas portáteis que faltam. Devolve uma função para parar de ouvir. */

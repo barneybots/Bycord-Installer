@@ -81,13 +81,13 @@ func (a *App) ChooseFolder() string {
 
 func (a *App) IsRunning(branch string) bool {
 	inst, err := findInstall(branch)
-	return err == nil && len(discordProcesses(inst.Path)) > 0
+	return err == nil && len(discordProcesses(inst)) > 0
 }
 
 func (a *App) OpenDiscord(branch string) string {
 	inst, err := findInstall(branch)
 	if err == nil {
-		err = startDiscord(inst.Path, branch)
+		err = startDiscord(inst)
 	}
 	if err != nil {
 		return err.Error()
@@ -149,7 +149,7 @@ func (a *App) run(steps []step) {
 
 func closeStep(inst DiscordInstall) step {
 	return step{"Fechando o " + inst.Name, func(log func(string)) error {
-		if closeDiscord(inst.Path) {
+		if closeDiscord(inst) {
 			log("O " + inst.Name + " foi fechado.")
 		} else {
 			log("O " + inst.Name + " não estava aberto.")
@@ -197,6 +197,11 @@ func (a *App) Install(opts InstallOptions) {
 		return
 	}
 
+	if inst.Runtime == phoenixRuntime {
+		a.run(a.phoenixInstallSteps(inst, true))
+		return
+	}
+
 	if opts.Mode == "completo" {
 		folder := filepath.Clean(opts.Folder)
 		if _, err := folderState(folder); err != nil {
@@ -221,6 +226,10 @@ func (a *App) Repair(branch string) {
 	}
 	if err != nil {
 		a.run([]step{{"Preparando", func(func(string)) error { return err }}})
+		return
+	}
+	if inst.Runtime == phoenixRuntime {
+		a.run(a.phoenixInstallSteps(inst, false))
 		return
 	}
 	// No modo Completo, se a build sumiu, compila de novo antes de aplicar o patch.
@@ -250,6 +259,10 @@ func (a *App) Update(branch string) {
 	inst, err := findInstall(branch)
 	if err == nil && inst.State != "bycord" {
 		err = errors.New("esse Discord não está com o Bycord")
+	}
+	if err == nil && inst.Runtime == phoenixRuntime {
+		a.run(a.phoenixInstallSteps(inst, true))
+		return
 	}
 	kind, repo := installKind(inst.ModPath)
 	if err == nil && kind == "" {
@@ -432,6 +445,10 @@ func (a *App) Uninstall(branch string) {
 	}
 	if err != nil {
 		a.run([]step{{"Preparando", func(func(string)) error { return err }}})
+		return
+	}
+	if inst.Runtime == phoenixRuntime {
+		a.run(phoenixUninstallSteps(inst))
 		return
 	}
 	_, repo := installKind(inst.ModPath)

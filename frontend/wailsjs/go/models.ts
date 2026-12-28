@@ -9,6 +9,8 @@ export namespace main {
 	    mod: string;
 	    modPath: string;
 	    supported: boolean;
+	    runtime: string;
+	    opens: boolean;
 	    icon: string;
 	    install: string;
 	    repo: string;
@@ -27,6 +29,8 @@ export namespace main {
 	        this.mod = source["mod"];
 	        this.modPath = source["modPath"];
 	        this.supported = source["supported"];
+	        this.runtime = source["runtime"];
+	        this.opens = source["opens"];
 	        this.icon = source["icon"];
 	        this.install = source["install"];
 	        this.repo = source["repo"];

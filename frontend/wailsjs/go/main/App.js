@@ -34,6 +34,10 @@ export function DefaultRepoFolder() {
   return window['go']['main']['App']['DefaultRepoFolder']();
 }
 
+export function Glass() {
+  return window['go']['main']['App']['Glass']();
+}
+
 export function HasEditor() {
   return window['go']['main']['App']['HasEditor']();
 }

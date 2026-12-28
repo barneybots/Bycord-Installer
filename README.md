@@ -12,6 +12,7 @@ Instalador do [Bycord](https://github.com/barneybots/Bycord), um client mod grat
 - Fecha só o Discord escolhido, e só depois de perguntar.
 - Se o Discord já tiver outro mod (Vencord, Equicord…), só troca depois de você marcar a confirmação. O `_app.asar` original é mantido.
 - Desinstalar devolve o `app.asar` original. As configurações ficam em `%APPDATA%\Bycord`.
+- No **Discord Phoenix** (beta), baixa `bycord-phoenix.dll` para `%APPDATA%\Bycord\phoenix`, confere o sha256 e copia para a pasta `phoenix-*` mais nova como `version.dll`. Também liga um bit do `DependentLoadFlags` no `Discord.exe` de lá, para o Windows carregar DLLs dessa pasta. Isso invalida a assinatura digital do arquivo. O valor original fica em `equicord-loadcfg.bak`, e desinstalar devolve o arquivo como era. O Discord clássico, que mora ao lado, não é fechado nem alterado.
 
 ## Modos
 
@@ -24,7 +25,7 @@ Instalador do [Bycord](https://github.com/barneybots/Bycord), um client mod grat
 
 ## Desenvolvimento
 
-Feito com [Wails](https://wails.io) (Go + React/TypeScript), animações com [Motion](https://motion.dev), ícones [Lucide](https://lucide.dev) e fonte [Geist](https://vercel.com/font).
+Feito com [Wails](https://wails.io) (Go + React/TypeScript), animações com [Motion](https://motion.dev), ícones [Lucide](https://lucide.dev) e fontes [Space Grotesk](https://github.com/floriankarsten/space-grotesk) e [Geist Mono](https://vercel.com/font).
 
 ```sh
 wails dev     # abre o instalador com recarga automática
@@ -33,13 +34,16 @@ go test ./... # testes (a detecção só lê arquivos)
 BYCORD_E2E=1 go test -run TestCompletoDeVerdade ./...  # clona e compila de verdade numa pasta temporária (sem mexer no Discord)
 BYCORD_E2E=1 go test -run TestFerramentasDeVerdade ./...  # baixa Git, Node e pnpm portáteis numa pasta temporária, com o PATH limpo, e compila só com eles
 BYCORD_TEST_REPO=<clone compilado> BYCORD_TEST_DEV=<outro clone do mesmo origin> go test -run TestPacotesDeVerdade ./...  # pnpm add -w + atualização que muda o package.json
+BYCORD_TEST_PHOENIX=<cópia da pasta phoenix-*> BYCORD_PHOENIX_DLL=<dll> go test -run TestPhoenixCopiaDeVerdade ./...  # instala e remove numa cópia do Phoenix
 ```
 
-Para ver só as telas no navegador, sem o Go: `cd frontend && npm run dev`. Nesse caso o instalador usa dados de exemplo; `?tela=plugins`, `?tela=gerenciar`, `?completo`, `?op=build`, `?erro`, `?rapido`, `?pastaruim`, `?sempnpm` e `?semtudo` abrem estados específicos.
+Com `BYCORD_PHOENIX_DLL=<dll>` no ambiente, o instalador usa uma build local do Bycord para o Phoenix em vez de baixar.
+
+Para ver só as telas no navegador, sem o Go: `cd frontend && npm run dev`. Nesse caso o instalador usa dados de exemplo; `?tela=plugins`, `?tela=gerenciar`, `?completo`, `?branch=stable-phoenix`, `?op=build`, `?erro`, `?rapido`, `?pastaruim`, `?sempnpm` e `?semtudo` abrem estados específicos.
 
 ## Créditos
 
-A parte que encontra e altera o Discord segue o [instalador oficial do Vencord](https://github.com/Vencord/Installer) (GPL-3.0).
+A parte que encontra e altera o Discord segue o [instalador oficial do Vencord](https://github.com/Vencord/Installer) (GPL-3.0). A parte do Discord Phoenix segue o [Equilotl](https://github.com/Equicord/Equilotl) (GPL-3.0-or-later).
 
 ## Licença
 

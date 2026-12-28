@@ -18,6 +18,8 @@ export function CreateUserPlugin(arg1:string,arg2:string,arg3:string,arg4:string
 
 export function DefaultRepoFolder():Promise<string>;
 
+export function Glass():Promise<boolean>;
+
 export function HasEditor():Promise<boolean>;
 
 export function Install(arg1:main.InstallOptions):Promise<void>;

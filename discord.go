@@ -15,14 +15,16 @@ import (
 
 // DiscordInstall descreve uma instalação do Discord encontrada no PC.
 type DiscordInstall struct {
-	Branch    string `json:"branch"`    // stable, ptb, canary, development, phoenix
+	Branch    string `json:"branch"`    // stable, ptb, canary, development; o Phoenix de cada um termina em "-phoenix"
 	Name      string `json:"name"`      // nome para mostrar
 	Path      string `json:"path"`      // pasta raiz da instalação
 	Version   string `json:"version"`   // versão do app-x.y.z mais recente
 	State     string `json:"state"`     // clean, bycord, other, unsupported, broken
 	Mod       string `json:"mod"`       // Bycord, Equicord, Vencord ou outro, quando há patch
 	ModPath   string `json:"modPath"`   // caminho do patcher.js para onde o patch aponta
-	Supported bool   `json:"supported"` // false para o Phoenix
+	Supported bool   `json:"supported"` // false para o Phoenix avulso antigo
+	Runtime   string `json:"runtime"`   // phoenix, ou "" no Discord clássico
+	Opens     bool   `json:"opens"`     // com clássico e Phoenix juntos, é este que o atalho abre
 	Icon      string `json:"icon"`      // ícone da própria instalação, em data URL ("" se não deu para ler)
 	Install   string `json:"install"`   // com o Bycord: rapido, completo ou "" (outro caminho)
 	Repo      string `json:"repo"`      // no modo completo, a pasta do código
@@ -44,22 +46,31 @@ func FindDiscords() []DiscordInstall {
 
 	for _, b := range branches {
 		root := filepath.Join(base, b.dir)
-		appDir, version := latestAppDir(root)
-		if appDir == "" {
-			continue
+		phoenix := findPhoenix(root, b.branch+phoenixSuffix, b.name+" Phoenix")
+		if appDir, version := latestAppDir(root); appDir != "" {
+			inst := DiscordInstall{Branch: b.branch, Name: b.name, Path: root, Version: version, Supported: true}
+			inst.State, inst.Mod, inst.ModPath = patchState(filepath.Join(appDir, "resources"))
+			if inst.State == "bycord" {
+				inst.Install, inst.Repo = installKind(inst.ModPath)
+			}
+			if phoenix != nil {
+				phoenix.Opens = opensPhoenix(root)
+				inst.Opens = !phoenix.Opens
+			}
+			found = append(found, inst)
 		}
-		inst := DiscordInstall{Branch: b.branch, Name: b.name, Path: root, Version: version, Supported: true}
-		inst.State, inst.Mod, inst.ModPath = patchState(filepath.Join(appDir, "resources"))
-		if inst.State == "bycord" {
-			inst.Install, inst.Repo = installKind(inst.ModPath)
+		if phoenix != nil {
+			found = append(found, *phoenix)
 		}
-		found = append(found, inst)
 	}
 
-	if exists(filepath.Join(base, "DiscordPhoenix", "app", "Discord.exe")) {
+	// O Phoenix avulso, de antes de ele vir junto com o Discord. Os primeiros não se identificam: sem suporte.
+	alone := filepath.Join(base, "DiscordPhoenix", "app")
+	if phoenix := findPhoenix(alone, "phoenix", "Phoenix avulso"); phoenix != nil {
+		found = append(found, *phoenix)
+	} else if exists(filepath.Join(alone, "Discord.exe")) {
 		found = append(found, DiscordInstall{
-			Branch: "phoenix", Name: "Discord Phoenix", Path: filepath.Join(base, "DiscordPhoenix"),
-			State: "unsupported",
+			Branch: "phoenix", Name: "Phoenix avulso", Path: alone, Runtime: phoenixRuntime, State: "unsupported",
 		})
 	}
 

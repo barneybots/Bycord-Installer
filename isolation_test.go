@@ -118,10 +118,10 @@ func TestDiscordIconsReadOnly(t *testing.T) {
 // Só lê: mostra quais processos cada instalação real fecharia. Não fecha nada.
 func TestProcessesPerInstallReadOnly(t *testing.T) {
 	for _, d := range FindDiscords() {
-		pids := discordProcesses(d.Path)
+		pids := discordProcesses(d)
 		t.Logf("%-20s fecharia %d processo(s)", d.Name, len(pids))
 		for _, pid := range pids {
-			if p := processPath(pid); !isUnderRoot(p, d.Path) {
+			if p := processPath(pid); !belongsTo(p, d) {
 				t.Errorf("%s pegaria um processo de fora: %s", d.Name, p)
 			}
 		}
