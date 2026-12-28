@@ -247,7 +247,7 @@ function fakeTools(onProgress: (p: ToolsProgress) => void) {
 }
 
 export const api = {
-    version: () => go ? go.Version() : Promise.resolve("0.5.0"),
+    version: () => go ? go.Version() : Promise.resolve("0.6.0"),
     /** A janela tem o fundo de vidro do Windows 11? */
     glass: () => go ? go.Glass() : Promise.resolve(location.search.includes("vidro")),
     listDiscords: () => go ? go.ListDiscords() : Promise.resolve(sample),

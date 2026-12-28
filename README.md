@@ -2,7 +2,7 @@
 
 Instalador do [Bycord](https://github.com/barneybots/Bycord), um client mod gratuito baseado no Vencord.
 
-> **Versão 0.4.** Os dois modos funcionam: **Rápido** (build pronta) e **Completo** (código no seu PC, com plugins próprios).
+> Funciona no Discord clássico e no **Discord Phoenix** (beta). No clássico, os dois modos funcionam: **Rápido** (build pronta) e **Completo** (código no seu PC, com plugins próprios).
 
 ## O que ele faz no seu PC
 

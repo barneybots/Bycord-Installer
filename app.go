@@ -13,7 +13,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
-const AppVersion = "0.5.0"
+const AppVersion = "0.6.0"
 
 // App é o que a interface enxerga do Go.
 type App struct {
